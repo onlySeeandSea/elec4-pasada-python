@@ -383,6 +383,30 @@ Pasada refuses a public key (`xnd_public_…`) and a live key (`xnd_production_�
 
 On Render's free plan the database resets on every restart and after sleeping, so a payment made before a restart is gone. Make the demo payment after the last restart.
 
+**Proof that it works (live, November 28, 2026)**
+
+A test payment on https://pasada-xn51.onrender.com as `driver01`. Test mode: no real money moved.
+
+1. The driver's unpaid boundary days, with **Pay boundary online** and the test-mode note.
+
+   ![Boundary to pay](docs/screenshots/payment-1-boundary.jpg)
+
+2. Xendit's hosted test checkout for the boundary amount from the database (₱900.00). GCash was chosen, then **Proceed to Pay**.
+
+   ![Xendit test checkout](docs/screenshots/payment-2-xendit-checkout.jpg)
+
+3. Back in Pasada: the server asked Xendit for the invoice, marked the day paid and issued a receipt.
+
+   ![Boundary paid with receipt](docs/screenshots/payment-3-paid.jpg)
+
+4. The Boundary page: Nov 23 is *paid online* with its receipt, and the online payment (GCASH) is listed.
+
+   ![Boundary list and online payments](docs/screenshots/payment-4-boundaries.jpg)
+
+5. The REST API on the live site: `GET /api/payments/online/status` and `GET /api/boundaries?status=paid&limit=1`.
+
+   ![API responses](docs/screenshots/payment-5-api.jpg)
+
 ## Security notes
 
 - Passwords hashed with scrypt and a salt per user; never stored or returned in plain text.
