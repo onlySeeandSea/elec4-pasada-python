@@ -4,6 +4,8 @@ Trip logs, fares and short-collection checks for a jeepney cooperative in Pangas
 
 > Case study (made up): the *Kapatiran Jeepney Transport Cooperative* runs 40 jeepneys on 21 routes out of Dagupan City. Drivers report trips on paper, so operators only learn on boundary day that a unit came up short, and nobody can say which routes lose riders when it rains. Pasada lets drivers log each trip, imports the CSV logs uploaded from their phones through a data pipeline, and shows the office what each route earns.
 
+**Live demo:** https://pasada-xn51.onrender.com (Render free plan; the first visit after it sleeps takes about a minute) · **Architecture:** https://pasada-xn51.onrender.com/architecture
+
 All names, plates and numbers are invented. The fare rule is a sample for the class, not an official LTFRB fare matrix.
 
 ---
@@ -335,7 +337,8 @@ Side by side: `/compare`. **Never deploy `ai-slop/`**; Flask only serves `pasada
 
 1. Push to GitHub. Check that `.env` and `data/*.db` are not in the commit.
 2. render.com → **New → Blueprint** → pick the repo. `render.yaml` installs the requirements, starts `gunicorn app:app`, sets a random `SECRET_KEY` and checks `/api/health`.
-3. Open the `.onrender.com` URL (the first visit after a sleep takes about a minute).
+3. Open the `.onrender.com` URL; this project runs at https://pasada-xn51.onrender.com (the first visit after a sleep takes about a minute).
+4. A public repository URL does not auto-deploy. After you push, open the service on Render and choose **Manual Deploy → Deploy latest commit**, or connect your GitHub account to Render to deploy on every push.
 
 **Railway** works with the included `Procfile`. Vercel is built for static sites and serverless functions, so it does not fit a Flask app with a SQLite file.
 

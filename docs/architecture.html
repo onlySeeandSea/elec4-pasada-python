@@ -149,7 +149,7 @@ footer { font-size: .8rem; color: var(--ink-2); }
       <div class="layer">
         <div class="layer-label"><h3>Hosting and delivery</h3><small>free tier</small></div>
         <div class="layer-body">
-          <div class="chip c-host"><strong><span class="dot s-inactive"></span>Render web service</strong><span>render.yaml · gunicorn app:app · not deployed yet</span></div>
+          <div class="chip c-host"><strong><span class="dot s-live"></span>Render web service</strong><span>render.yaml Blueprint · gunicorn app:app · free plan</span></div>
           <div class="chip c-host"><strong><span class="dot s-inactive"></span>Railway</strong><span>Procfile ready · not deployed</span></div>
           <div class="chip c-host"><strong><span class="dot s-live"></span>Flask development server</strong><span>python app.py · localhost:5000</span></div>
           <div class="chip c-ext"><strong><span class="dot s-live"></span>Mermaid (jsDelivr CDN)</strong><span>pipeline diagram · plain fallback offline</span></div>
@@ -241,11 +241,11 @@ footer { font-size: .8rem; color: var(--ink-2); }
       <div class="flow" role="img" aria-label="Deployment pipeline from local development to the live URL">
         <div class="node"><span class="t">Local development</span><span class="d">python app.py on localhost:5000 · python -m unittest · pip list</span><span class="s"><span class="dot s-live"></span>Live</span></div>
         <div class="arrow">git push</div>
-        <div class="node"><span class="t">GitHub repository</span><span class="d">every member commits from their own account</span><span class="s"><span class="dot s-planned"></span>Planned: repo not created</span></div>
+        <div class="node"><span class="t">GitHub repository</span><span class="d">every member commits from their own account</span><span class="s"><span class="dot s-live"></span>Live: <a href="https://github.com/onlySeeandSea/elec4-pasada-python">github.com/onlySeeandSea/elec4-pasada-python</a></span></div>
         <div class="arrow">Blueprint</div>
-        <div class="node"><span class="t">Render build</span><span class="d">pip install -r requirements.txt · gunicorn app:app · health check /api/health</span><span class="s"><span class="dot s-inactive"></span>Inactive: config ready</span></div>
+        <div class="node"><span class="t">Render build</span><span class="d">pip install -r requirements.txt · gunicorn app:app · health check /api/health</span><span class="s"><span class="dot s-live"></span>Live: manual deploy from main</span></div>
         <div class="arrow">serve</div>
-        <div class="node"><span class="t">Live URL</span><span class="d">pasada.onrender.com (free plan sleeps after 15 minutes idle)</span><span class="s"><span class="dot s-planned"></span>Planned</span></div>
+        <div class="node"><span class="t">Live URL</span><span class="d"><a href="https://pasada-xn51.onrender.com">pasada-xn51.onrender.com</a> (free plan sleeps after 15 minutes idle)</span><span class="s"><span class="dot s-live"></span>Live</span></div>
       </div>
     </div>
     <p class="note">The free plan has no permanent disk, so the SQLite file starts empty after each restart. <code>create_app()</code> loads the sample data and the sample CSV logs automatically when the users table is empty.</p>
@@ -286,7 +286,7 @@ footer { font-size: .8rem; color: var(--ink-2); }
       <ul>
         <li>Online boundary payment through PayMongo or Xendit in test mode.</li>
         <li>Real uploads from drivers' phones; the sample CSV files stand in for them.</li>
-        <li>The GitHub repository, the Render deployment and the live URL.</li>
+        <li>Automatic deploys on every push: Render deploys a public repository URL only when you press Manual Deploy; connecting the GitHub account turns on auto-deploy.</li>
         <li>A hosted database, so data survives restarts on the free plan.</li>
         <li>Password reset and SMS alerts for short collections.</li>
       </ul>
