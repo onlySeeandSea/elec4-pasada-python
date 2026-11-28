@@ -4,13 +4,18 @@
 {% block body %}
 <div class="login">
   <section class="login-road" aria-label="About Pasada">
-    <span class="brand">Pasada<span>.</span></span>
-    <div class="boards" aria-hidden="true">
-      {{ board('Dagupan', 'Lingayen', 'big') }}
-      {{ board('Dagupan', 'Manaoag') }}
-      {{ board('Dagupan', 'Urdaneta') }}
+    <p class="login-mark"><span class="signboard wordmark">Pasada</span></p>
+    <h1 class="login-lede">Trip logs and fares for jeepney cooperatives.</h1>
+    <p class="login-about">Drivers log each trip, operators see what their units earn, and the Kapatiran Jeepney Transport Cooperative office catches short collections before boundary day.</p>
+    <div class="route-strip">
+      <p class="route-strip-label">Routes out of Dagupan City</p>
+      <ul class="boards" aria-label="Sample routes">
+        <li>{{ board('Dagupan', 'Lingayen') }}</li>
+        <li>{{ board('Dagupan', 'Manaoag') }}</li>
+        <li>{{ board('Dagupan', 'Urdaneta') }}</li>
+        <li>{{ board('Dagupan', 'San Carlos') }}</li>
+      </ul>
     </div>
-    <p>Trip logs and fares for the Kapatiran Jeepney Transport Cooperative. Drivers log each trip, operators see what their units earn, and the office catches short collections before boundary day.</p>
     <footer>Sample system for ELEC 4 (Python). The cooperative, people and plates are made up.
       <a href="{{ url_for('views.architecture') }}">How it works</a> · <a href="{{ url_for('views.fare_table') }}">Fare table</a> · <a href="{{ url_for('views.compare') }}">UI before and after</a></footer>
   </section>
@@ -48,6 +53,8 @@
       </p>
     </div>
     {% endif %}
+    <p class="login-links">Sample system for ELEC 4 (Python); all data is made up.
+      <a href="{{ url_for('views.architecture') }}">How it works</a> · <a href="{{ url_for('views.fare_table') }}">Fare table</a> · <a href="{{ url_for('views.compare') }}">UI before and after</a></p>
   </section>
 </div>
 {% endblock %}

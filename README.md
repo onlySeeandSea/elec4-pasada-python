@@ -329,6 +329,8 @@ pasada/
 - `slop_pipeline.py`: one function, SQL injection, bare `except`, mutable default argument.
 - `NOTES.md`: every problem and its fix.
 
+A second pair on `/compare` shows the login screen: the first version let one route board outshout the product name; the fix puts the brand first, then a one-line purpose, then the routes as small supporting boards, and puts the form on the first screen of a phone.
+
 Side by side: `/compare`. **Never deploy `ai-slop/`**; Flask only serves `pasada/static/`.
 
 ## Deployment (free tier)

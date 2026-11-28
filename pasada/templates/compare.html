@@ -7,7 +7,8 @@
   @media (max-width: 800px) { .pair { grid-template-columns: 1fr; } }
 </style>{% endblock %}
 {% block content %}
-<h1>The dashboard, before and after review</h1>
+<h1>Before and after review</h1>
+<h2>The dashboard</h2>
 <p>Left: an unreviewed AI first draft. Right: what shipped. The draft's source is in <code>ai-slop/</code>; Flask never serves that folder and it is never deployed.</p>
 <div class="pair">
   <figure><img src="{{ url_for('static', filename='img/compare-before.jpg') }}" width="1280" height="800" alt="Dark neon dashboard titled Revolutionizing Transport with emoji cards for AI Confidence, Carbon Saved and Happiness"><figcaption>Before: generated draft</figcaption></figure>
@@ -24,6 +25,25 @@
       <tr><td class="wrap">"AI Insight: unlock synergy"</td><td class="wrap">Short trips (under 90%) with a link to them</td><td class="wrap">Tells the office what to check before boundary day</td></tr>
       <tr><td class="wrap">Cyan uppercase 12 px labels</td><td class="wrap">Sentence-case labels in dark gray</td><td class="wrap">Easier to read, passes contrast checks</td></tr>
       <tr><td class="wrap">Emoji icons that do nothing</td><td class="wrap">Labeled buttons and links</td><td class="wrap">Each control says what it does</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<h2>The login screen, before and after</h2>
+<p>The first draft used the jeepney signboard so heavily that a single route board became the loudest thing on the page, and the product name shrank to a small label. Nothing was technically broken; the order of importance was.</p>
+<div class="pair">
+  <figure><img src="{{ url_for('static', filename='img/compare-login-before.jpg') }}" width="1280" height="800" loading="lazy" alt="Login screen where a huge Dagupan to Lingayen route board dominates and the name Pasada is a small label above it"><figcaption>Before: the route board shouts</figcaption></figure>
+  <figure><img src="{{ url_for('static', filename='img/compare-login-after.jpg') }}" width="1280" height="800" loading="lazy" alt="Login screen led by a large Pasada signboard wordmark, a one-line headline, a short description and a row of small route boards"><figcaption>After: brand, purpose, then detail</figcaption></figure>
+</div>
+<section class="panel">
+  <h2>What changed on the login screen</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Before</th><th>After</th><th>Why it matters</th></tr></thead>
+    <tbody>
+      <tr><td class="wrap">"Pasada." in small text; one route board at 3 rem</td><td class="wrap">"Pasada" is the big signboard; route boards are small and equal</td><td class="wrap">The biggest thing on a page should be the thing people must remember</td></tr>
+      <tr><td class="wrap">No headline; the purpose was buried in a paragraph</td><td class="wrap">One sentence: "Trip logs and fares for jeepney cooperatives."</td><td class="wrap">Visitors learn what the app is for in one glance</td></tr>
+      <tr><td class="wrap">Three boards stacked in three sizes</td><td class="wrap">One labeled row: "Routes out of Dagupan City"</td><td class="wrap">Detail supports the message instead of competing with it</td></tr>
+      <tr><td class="wrap">Lane stripe drawn through the footer text on phones</td><td class="wrap">Stripe sits under all text</td><td class="wrap">Decoration must never cover words</td></tr>
+      <tr><td class="wrap">On a phone the form started halfway down the screen</td><td class="wrap">Compact header, form on the first screen, links below it</td><td class="wrap">Drivers log in on their phones</td></tr>
     </tbody>
   </table></div>
 </section>
