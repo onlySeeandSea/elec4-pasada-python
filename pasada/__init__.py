@@ -1,0 +1,65 @@
+"""Pasada: trip logs, fares and boundary checks for a Pangasinan jeepney cooperative."""
+from __future__ import annotations
+
+import logging
+from datetime import date
+
+from flask import Flask
+
+from .config import Config
+from .db import close_db, connect
+
+
+def create_app(overrides: dict | None = None, weather=None, holidays=None) -> Flask:
+    """Application factory. Tests pass overrides and fake API services."""
+    from .services.external import HolidayService, WeatherService
+
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    if overrides:
+        app.config.update(overrides)
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+
+    app.extensions["weather"] = weather or WeatherService(
+        app.config["WEATHER_API_URL"], app.config["LATITUDE"], app.config["LONGITUDE"], timeout=app.config["HTTP_TIMEOUT"])
+    app.extensions["holidays"] = holidays or HolidayService(app.config["HOLIDAY_API_URL"], timeout=app.config["HTTP_TIMEOUT"])
+
+    app.teardown_appcontext(close_db)
+
+    from .api import api
+    from .auth import load_current_user
+    from .views import views
+
+    app.before_request(load_current_user)
+    app.register_blueprint(views)
+    app.register_blueprint(api, url_prefix="/api")
+
+    @app.template_filter("peso")
+    def peso(value):
+        return f"₱{float(value or 0):,.2f}"
+
+    @app.template_filter("nice_date")
+    def nice_date(value):
+        if not value:
+            return "—"
+        d = date.fromisoformat(str(value)[:10])
+        return f"{d.strftime('%b')} {d.day}, {d.year}"
+
+    @app.after_request
+    def security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("Referrer-Policy", "same-origin")
+        return response
+
+    # Load the sample data the first time the app starts with an empty database.
+    if app.config.get("AUTO_SEED", True) and app.config["DATABASE"] != ":memory:":
+        from .seed import seed_if_empty
+        conn = connect(app.config["DATABASE"])
+        result = seed_if_empty(conn, app.config["RAW_DIR"])
+        if result:
+            app.logger.info("Loaded sample data: %s", result)
+        conn.close()
+
+    return app

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Fare table{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Jeepney fare table</h1>
+  <p>Sample rule for this class project, not an official LTFRB matrix: {{ rules.BASE_FARE|peso }} for the first {{ rules.BASE_KM }} km, then {{ rules.PER_KM|peso }} per kilometer. Students, seniors and PWD get {{ (rules.DISCOUNT * 100)|int }}% off. Rounded to the nearest 25 centavos.</p></div>
+  {% if not g.user %}<a class="button" href="{{ url_for('views.login') }}">Log in</a>{% endif %}
+</div>
+<div class="grid-2">
+  <section class="panel">
+    <div class="table-wrap"><table>
+      <thead><tr><th class="num">Kilometers</th><th class="num">Regular</th><th class="num">Student, senior, PWD</th></tr></thead>
+      <tbody>{% for km, reg, disc in matrix %}<tr><td class="num">{{ km }}</td><td class="num">{{ reg|peso }}</td><td class="num">{{ disc|peso }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  <section class="panel">
+    <h2>Check a fare</h2>
+    <form method="get">
+      <label>Distance in kilometers <input name="km" type="number" step="0.1" min="0.1" value="{{ km }}" required></label>
+      <button type="submit">Check fare</button>
+    </form>
+    {% if result %}
+    <dl class="figures" style="margin-top:1rem">
+      <div><dt>Regular, {{ result.km }} km</dt><dd>{{ result.regular|peso }}</dd></div>
+      <div><dt>Discounted</dt><dd>{{ result.discounted|peso }}</dd></div>
+    </dl>
+    {% endif %}
+    <p class="muted">Same numbers from the API: <code>GET /api/fare?km=12.5</code></p>
+  </section>
+</div>
+{% endblock %}

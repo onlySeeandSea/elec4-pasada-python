@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_macros.html" import board %}
+{% block title %}Jeepneys{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ 'Jeepneys' if g.user.role == 'admin' else 'My jeepneys' }}</h1>
+  <p>{{ jeepneys|length }} units · {{ jeepneys|rejectattr('driver_id')|list|length }} without a driver{% if g.user.role == 'admin' %} · {{ free_drivers|length }} drivers waiting for a unit{% endif %}</p></div></div>
+<section class="panel">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Plate</th><th>Name on the body</th><th>Route</th><th class="num">Seats</th><th>Operator</th><th>Driver</th></tr></thead>
+    <tbody>
+    {% for j in jeepneys %}
+      <tr>
+        <td><span class="plate">{{ j.plate_no }}</span></td><td>{{ j.body_name }}</td><td>{{ board(j.origin, j.destination) }}</td><td class="num">{{ j.capacity }}</td><td>{{ j.operator_name }}</td>
+        <td>
+          {% if g.user.role == 'admin' %}
+          <form method="post" class="toolbar" style="margin:0;flex-wrap:nowrap">
+            <input type="hidden" name="jeepney_id" value="{{ j.id }}">
+            <label class="sr-only" for="driver-{{ j.id }}">Driver for {{ j.plate_no }}</label>
+            <select id="driver-{{ j.id }}" name="driver_id" style="margin:0;min-width:190px">
+              <option value="">No driver</option>
+              {% if j.driver_id %}<option value="{{ j.driver_id }}" selected>{{ j.driver_name }}</option>{% endif %}
+              {% for d in free_drivers %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}
+            </select>
+            <button class="quiet small" type="submit">Save</button>
+          </form>
+          {% else %}{{ j.driver_name or 'No driver yet' }}{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

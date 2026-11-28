@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}UI before and after{% endblock %}
+{% block head %}<style>
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin: 1.25rem 0 2rem; }
+  figure { margin: 0; } figure img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 8px; }
+  figcaption { font-weight: 600; margin-top: .5rem; }
+  @media (max-width: 800px) { .pair { grid-template-columns: 1fr; } }
+</style>{% endblock %}
+{% block content %}
+<h1>The dashboard, before and after review</h1>
+<p>Left: an unreviewed AI first draft. Right: what shipped. The draft's source is in <code>ai-slop/</code>; Flask never serves that folder and it is never deployed.</p>
+<div class="pair">
+  <figure><img src="{{ url_for('static', filename='img/compare-before.jpg') }}" width="1280" height="800" alt="Dark neon dashboard titled Revolutionizing Transport with emoji cards for AI Confidence, Carbon Saved and Happiness"><figcaption>Before: generated draft</figcaption></figure>
+  <figure><img src="{{ url_for('static', filename='img/compare-after.jpg') }}" width="1280" height="800" alt="Pasada cooperative dashboard with trips, passengers, fares collected, collection rate, short trips, and charts by day and route"><figcaption>After: Pasada dashboard</figcaption></figure>
+</div>
+<section class="panel">
+  <h2>What changed and why</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Draft</th><th>Shipped</th><th>Why it matters</th></tr></thead>
+    <tbody>
+      <tr><td class="wrap">Neon gradient text, glowing cards</td><td class="wrap">Jeepney signboard route names on plain panels</td><td class="wrap">Looks like this cooperative, not like a template</td></tr>
+      <tr><td class="wrap">"AI Confidence 99%", "Happiness 4.9★"</td><td class="wrap">Trips, passengers, fares, collected vs expected</td><td class="wrap">Every number comes from the database</td></tr>
+      <tr><td class="wrap">430240.0</td><td class="wrap">₱430,240.00</td><td class="wrap">Money needs a currency and separators</td></tr>
+      <tr><td class="wrap">"AI Insight: unlock synergy"</td><td class="wrap">Short trips (under 90%) with a link to them</td><td class="wrap">Tells the office what to check before boundary day</td></tr>
+      <tr><td class="wrap">Cyan uppercase 12 px labels</td><td class="wrap">Sentence-case labels in dark gray</td><td class="wrap">Easier to read, passes contrast checks</td></tr>
+      <tr><td class="wrap">Emoji icons that do nothing</td><td class="wrap">Labeled buttons and links</td><td class="wrap">Each control says what it does</td></tr>
+    </tbody>
+  </table></div>
+</section>
+<p class="muted">The code side (SQL injection, bare <code>except</code>, mutable defaults) is in <code>ai-slop/NOTES.md</code>.</p>
+{% endblock %}

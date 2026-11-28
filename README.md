@@ -1,0 +1,369 @@
+# Pasada
+
+Trip logs, fares and short-collection checks for a jeepney cooperative in Pangasinan. **Sample project for ELEC 4 (Python)**, built as a model of what a finished group project should include.
+
+> Case study (made up): the *Kapatiran Jeepney Transport Cooperative* runs 40 jeepneys on 21 routes out of Dagupan City. Drivers report trips on paper, so operators only learn on boundary day that a unit came up short, and nobody can say which routes lose riders when it rains. Pasada lets drivers log each trip, imports the CSV logs uploaded from their phones through a data pipeline, and shows the office what each route earns.
+
+All names, plates and numbers are invented. The fare rule is a sample for the class, not an official LTFRB fare matrix.
+
+---
+
+## Contents
+
+1. [Features](#features)
+2. [Tech stack](#tech-stack)
+3. [Getting started (Windows)](#getting-started-windows)
+4. [Checking installed packages: pip list and pip freeze](#checking-installed-packages-pip-list-and-pip-freeze)
+5. [Flask vs python -m http.server](#flask-vs-python--m-httpserver)
+6. [Sample data and test accounts](#sample-data-and-test-accounts)
+7. [Live demo checklist](#live-demo-checklist-presentation-day)
+8. [The data pipeline](#the-data-pipeline)
+9. [Business rules](#business-rules)
+10. [REST API](#rest-api)
+11. [External APIs](#external-apis)
+12. [Testing (unittest)](#testing-unittest)
+13. [Project structure](#project-structure)
+14. [Where each Python topic is used](#where-each-python-topic-is-used)
+15. [AI slop: before and after](#ai-slop-before-and-after)
+16. [Deployment](#deployment-free-tier)
+17. [Online payments (optional extension)](#online-payments-optional-extension)
+18. [Security notes](#security-notes)
+19. [Contributors](#contributors)
+
+---
+
+## Features
+
+| Role | Can do |
+|---|---|
+| **Admin** (cooperative office) | Dashboard for all routes, add and suspend routes, assign drivers to jeepneys, run the data pipeline, create accounts |
+| **Operator** (jeepney owner) | Dashboard and trips for their own units only |
+| **Driver** | Sign up, see their jeepney and fare, log trips, see their own trips |
+| Everyone | Fare table and fare checker (`/fares`) |
+
+Pages: `/` (log in / sign up), `/dashboard`, `/trips`, `/jeepneys`, `/routes`, `/fares`, `/pipeline`, `/accounts`, `/architecture`, `/compare`.
+
+## Tech stack
+
+| Part | Choice |
+|---|---|
+| Language | Python 3.10 or newer |
+| Web framework | Flask 3 (blueprints for pages and the API, Jinja templates) |
+| Database | SQLite through the built-in `sqlite3` module |
+| HTTP client | `requests` (Open-Meteo and Nager.Date) |
+| Settings | `python-dotenv` reads `.env` |
+| Passwords | Werkzeug `generate_password_hash` (scrypt, salted) |
+| Tests | built-in `unittest` |
+| Production server | `gunicorn` (on Render or Railway) |
+| Diagram | Mermaid (pipeline page) |
+
+## Getting started (Windows)
+
+```powershell
+# 1. Check Python (3.10 or newer)
+py -3 --version
+
+# 2. Get the code
+git clone https://github.com/<your-group>/pasada.git
+cd pasada
+
+# 3. Virtual environment
+py -3 -m venv .venv
+.venv\Scripts\activate
+
+# 4. Install the packages
+pip install -r requirements.txt
+
+# 5. Run the tests first
+python -m unittest
+
+# 6. Start the web app
+python app.py
+```
+
+Open http://127.0.0.1:5000. On the first start the app creates `data/pasada.db`, loads the sample data and writes sample CSV trip logs into `data/raw/`.
+
+macOS / Linux: use `python3` instead of `py -3`, and `source .venv/bin/activate`.
+
+Other ways to start Flask: `flask --app app run --debug` (auto-reload while you edit).
+
+## Checking installed packages: pip list and pip freeze
+
+```powershell
+pip list      # every installed package and its version, as a table
+pip freeze    # the same in requirements.txt format: Flask==3.1.3
+```
+
+Show `pip list` on presentation day so the panel sees Flask, requests and python-dotenv are installed. If you add a package, update the file with `pip freeze > requirements.txt` (inside the virtual environment, so only the project's packages are listed).
+
+`requirements.txt` in this project:
+
+```
+Flask==3.1.3
+requests==2.34.2
+python-dotenv==1.2.3
+gunicorn==23.0.0     # used only on the host; on Windows it installs but is not used
+```
+
+## Flask vs python -m http.server
+
+| | `python -m http.server` | Flask (`python app.py`) |
+|---|---|---|
+| What it does | Serves files from a folder as they are | Runs Python code for each request |
+| Log in, forms, database, API | No | Yes |
+| Install | Nothing (built into Python) | `pip install Flask` |
+| Used in this project for | Viewing the static pipeline report in `docs/` | The whole app |
+
+Try both:
+
+```powershell
+python scripts/run_pipeline.py                        # runs the pipeline and writes docs/pipeline-report.html
+python -m http.server 8000 --directory docs           # or: py -3 -m http.server 8000 --directory docs
+# open http://localhost:8000/pipeline-report.html
+```
+
+## Sample data and test accounts
+
+The first start (or `python scripts/seed.py`) creates:
+
+| Table | Rows | Notes |
+|---|---|---|
+| users: **admin** | **20** | `admin01@pasada.test` … `admin20@pasada.test` |
+| users: **operator** | **20** | `operator01@pasada.test` … `operator20@pasada.test`, 2 jeepneys each |
+| users: **driver** | **40** | `driver01@pasada.test` … `driver40@pasada.test`; drivers 37 to 40 have no jeepney yet |
+| routes | 22 | 21 active out of Dagupan City, 1 suspended |
+| jeepneys | 40 | 36 with a driver |
+| trips | about 900 | 12 days of trips, with rain on 3 days and about 8% short collections |
+| raw CSV files | 6 | the last 2 days, in `data/raw/YYYY-MM/week-N/`, for the pipeline to import |
+
+**Every sample account uses the password `Pasada@2026`.** The data is the same every time, so these always work:
+
+| Role | Email | Name | Notes |
+|---|---|---|---|
+| Admin | admin01@pasada.test | Jomar Caguioa | |
+| Admin | admin02@pasada.test | Jocelyn Manzano | |
+| Operator | operator01@pasada.test | Jaypee Cayabyab | owns 2 jeepneys |
+| Operator | operator02@pasada.test | Tessa Castro | |
+| Driver | driver01@pasada.test | Boyet Muñoz | Hataw Express, Dagupan to Tapuac |
+| Driver | driver02@pasada.test | Shiela Ramos | |
+| Driver | driver40@pasada.test | | no jeepney yet (use for the "assign driver" demo) |
+
+The login page has **Admin / Operator / Driver** buttons that sign in with these.
+
+`python scripts/seed.py` wipes the database and loads it again. `python scripts/seed.py --new-raw` also rewrites the CSV logs with today's dates.
+
+## Live demo checklist (presentation day)
+
+1. `pip list` and `python -m unittest`: all 62 tests pass.
+2. `python app.py` (or open the deployed URL).
+3. **Old users:** log in as `admin01`, `operator01` and `driver01`; show that each sees different pages and data.
+4. **New user:** on the login page choose **New driver account** and register someone the panel names. Show the "waiting for a jeepney" page.
+5. **Wrong input:** a short password, a duplicate email, a trip with negative passengers.
+6. As **admin**: on **Jeepneys**, assign the new driver to a unit without a driver.
+7. Log in as the new driver and **log a trip**. Enter a low amount and show the "more than 10% below" warning.
+8. As **admin**: open **Pipeline**, press **Run pipeline now**, explain the diagram, the 7 rows set aside and why. Press it again: 0 new trips (no duplicates).
+9. `python scripts/run_pipeline.py` then `python -m http.server 8000 --directory docs` to show the static report.
+10. Open `/architecture`.
+
+## The data pipeline
+
+```mermaid
+flowchart LR
+  raw[("data/raw/<br/>CSV files")] --> A[1 Acquire] --> C[2 Clean] --> V[3 Validate] --> D[4 Deduplicate] --> E[5 Enrich] --> S[6 Store] --> R[7 Report]
+  V -. bad rows .-> X[[data/rejects/run-N-rejects.csv]]
+  D -. repeats .-> X
+  W([Open-Meteo rainfall]) -.-> E
+  H([Nager.Date holidays]) -.-> E
+  S --> DB[(SQLite trips)]
+```
+
+| Stage | Class | What it does |
+|---|---|---|
+| 1 Acquire | `AcquireStage` | Finds every `.csv` under `data/raw/` with the recursive `find_csv_files()`; reads rows with a generator |
+| 2 Clean | `CleanStage` | Trims spaces; `abc-123` → `ABC 123`; `dgp-cal` → `DGP-CAL`; drops blank lines |
+| 3 Validate | `ValidateStage` | Dates, `5:45` → `05:45`, numbers, money; plate, route and driver must exist and match |
+| 4 Deduplicate | `DeduplicateStage` | A `set` of (jeepney, date, time) removes repeated lines |
+| 5 Enrich | `EnrichStage` | Expected fare, rainfall, holiday flag |
+| 6 Store | `StoreStage` | Inserts in one transaction; trips already stored are skipped |
+| 7 Report | `ReportStage` | Totals per route, trips under 90% of the expected fare, reasons for rejected rows |
+
+Every stage inherits from `PipelineStage` (`pasada/pipeline/base.py`) and overrides `process()`. `PipelineStage.run()` times the stage and turns unexpected errors into `StageFailed`. A bad row raises `RowRejected`, is saved with its reason, and the run continues.
+
+CSV format (one file per upload):
+
+```csv
+date,time,plate,route,driver_email,regular,discounted,collected
+2026-11-26,5:45,LTT 762,DGP-TAP,driver01@pasada.test,7,1,100
+```
+
+The sample files include 6 bad rows and 1 repeated line on purpose: unknown plate, `25:10` time, negative passengers, wrong driver, a future date, and a blank amount.
+
+Run it from the **Pipeline** page, from `POST /api/pipeline/run`, or with `python scripts/run_pipeline.py`. Each run is saved in `pipeline_runs`.
+
+## Business rules
+
+- **Fare (sample rule):** ₱13.00 for the first 4 km, plus ₱1.80 for every started kilometer after that, rounded to the nearest 25 centavos. Students, seniors and PWD pay 20% less.
+- **Expected collection** = regular passengers × regular fare + discounted passengers × discounted fare (end-to-end fare of the route).
+- **Short trip:** collected less than 90% of expected.
+- A jeepney has at most one driver, and a driver drives one jeepney. One trip per jeepney per date and departure time.
+- Trip dates cannot be in the future.
+
+## REST API
+
+JSON everywhere. Log in through `/api/auth/login`; the session cookie is then sent automatically (curl: `-c cookies.txt -b cookies.txt`). Errors look like `{"error": "...", "details": {"field": "message"}}`.
+
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| GET | `/api/health` | anyone | |
+| POST | `/api/auth/register` | anyone | `{full_name, email, phone?, password}`, always a driver |
+| POST | `/api/auth/login` | anyone | `{email, password}` |
+| POST | `/api/auth/logout` | anyone | 204 |
+| GET | `/api/me` | signed in | user, and the jeepney for drivers |
+| GET, POST | `/api/users` | admin | `?role=&q=`; create any role |
+| GET | `/api/routes` | anyone | `?active=1`; includes fares |
+| POST | `/api/routes` | admin | `{code, origin, destination, distance_km}` |
+| PUT | `/api/routes/<id>` | admin | `{active: true/false}` |
+| GET | `/api/fare?km=12.5` | anyone | regular and discounted fare |
+| GET | `/api/jeepneys` | admin, operator | operators get their own |
+| PUT | `/api/jeepneys/<id>/driver` | admin | `{driver_id}` or `{driver_id: null}` |
+| GET | `/api/trips` | signed in | `?route=&from=&to=&source=&limit=`; scoped by role |
+| POST | `/api/trips` | driver | `{trip_date, departure_time, regular_pax, discounted_pax, fare_collected}` |
+| GET | `/api/stats?days=14` | admin, operator | dashboard numbers |
+| POST | `/api/pipeline/run` | admin | runs the pipeline |
+| GET | `/api/pipeline/runs` | admin | last 10 runs |
+| GET | `/api/holidays/<year>` | anyone | PH holidays |
+
+```powershell
+curl.exe -c cookies.txt -H "Content-Type: application/json" -d "{\"email\":\"driver01@pasada.test\",\"password\":\"Pasada@2026\"}" http://127.0.0.1:5000/api/auth/login
+curl.exe -b cookies.txt "http://127.0.0.1:5000/api/trips?limit=5"
+```
+
+## External APIs
+
+Both are free, need no key, and are listed on free-apis.github.io.
+
+| API | Used for | If it is down |
+|---|---|---|
+| [Open-Meteo](https://open-meteo.com) `GET /v1/forecast?daily=precipitation_sum` for Dagupan (16.043, 120.333) | Rainfall on each trip date | Rain is left blank; the run still succeeds |
+| [Nager.Date](https://date.nager.at) `GET /api/v3/PublicHolidays/{year}/PH` | Holiday flag on trips | Built-in list of fixed-date PH holidays |
+
+Code: `pasada/services/external.py`. Both services take a `session` argument, so tests pass a fake one and never use the internet.
+
+## Testing (unittest)
+
+```powershell
+python -m unittest            # all tests
+python -m unittest -v         # one line per test
+python -m unittest tests.test_pipeline
+```
+
+62 tests (see `docs/test-results.txt`):
+
+| File | Covers |
+|---|---|
+| `tests/test_fares.py` | fare steps, discount, rounding, bad distances |
+| `tests/test_validation.py` | users, trips, routes, plates, phones, times |
+| `tests/test_external.py` | both APIs with fake sessions: success, caching, HTTP errors, offline |
+| `tests/test_pipeline.py` | recursion over nested folders, each stage, inheritance, a full run, running twice, offline run, failed run |
+| `tests/test_app.py` | the Flask app with the full sample data: 20+ users per role, login per role, new sign-up, roles, trips, admin actions, pipeline API, public endpoints |
+
+## Project structure
+
+```
+pasada/
+├─ app.py                   entry point (python app.py, gunicorn app:app)
+├─ pasada/
+│  ├─ __init__.py           create_app() factory
+│  ├─ config.py             settings from .env
+│  ├─ db.py                 sqlite3 connection and schema
+│  ├─ auth.py               @login_required, @roles_required
+│  ├─ views.py              pages
+│  ├─ api.py                REST API
+│  ├─ repository.py         all SQL
+│  ├─ fares.py              fare rules
+│  ├─ validation.py         input checks, ValidationError
+│  ├─ seed.py               sample data
+│  ├─ services/external.py  Open-Meteo, Nager.Date
+│  ├─ pipeline/             base.py, stages.py, runner.py
+│  ├─ templates/            Jinja pages
+│  └─ static/               css, js, img
+├─ scripts/                 seed.py, run_pipeline.py
+├─ tests/                   unittest files
+├─ data/raw/                incoming CSV trip logs
+├─ ai-slop/                 the "before" versions, never deployed
+├─ docs/                    architecture.html (same page as /architecture), test-results.txt, pipeline-report.html (generated)
+├─ requirements.txt
+├─ .env.example
+├─ render.yaml, Procfile
+└─ README.md
+```
+
+## Where each Python topic is used
+
+| Topic | Where |
+|---|---|
+| Functions, default arguments | `fares.py`, `validation.py` |
+| Lists, tuples, dicts, sets | `ROUTES` (list of tuples) in `seed.py`; dict lookups in `ValidateStage`; `set` in `DeduplicateStage` |
+| Comprehensions, generators | `fare_matrix()`; `read_rows()` yields one row at a time |
+| Strings, regular expressions | `normalize_plate()`, email and phone patterns |
+| Files (csv, pathlib) | pipeline input and rejects file |
+| Recursion | `find_csv_files()` |
+| Custom exceptions | `ValidationError`, `PipelineError` → `StageFailed`, `RowRejected`, `ExternalServiceError` |
+| Classes, inheritance, dataclasses | `PipelineStage` and 7 subclasses; `Row`, `PipelineContext` |
+| Decorators | `@login_required`, `@roles_required` |
+| Modules and packages | `pasada/`, `pasada/pipeline/`, `pasada/services/` |
+| Databases | `sqlite3` with `?` placeholders |
+| APIs | `requests` (client) and Flask (server) |
+| Testing | `unittest`, fakes, `test_client()` |
+| pip | `requirements.txt`, `pip list`, `pip freeze` |
+
+`/architecture` (also `docs/architecture.html`) shows the layers, the pipeline stages, the deployment steps and two request flows.
+
+## AI slop: before and after
+
+`ai-slop/` keeps the unreviewed drafts:
+
+- `slop_dashboard.html`: neon "AI dashboard" with invented metrics.
+- `slop_pipeline.py`: one function, SQL injection, bare `except`, mutable default argument.
+- `NOTES.md`: every problem and its fix.
+
+Side by side: `/compare`. **Never deploy `ai-slop/`**; Flask only serves `pasada/static/`.
+
+## Deployment (free tier)
+
+**Render** (free web service):
+
+1. Push to GitHub. Check that `.env` and `data/*.db` are not in the commit.
+2. render.com → **New → Blueprint** → pick the repo. `render.yaml` installs the requirements, starts `gunicorn app:app`, sets a random `SECRET_KEY` and checks `/api/health`.
+3. Open the `.onrender.com` URL (the first visit after a sleep takes about a minute).
+
+**Railway** works with the included `Procfile`. Vercel is built for static sites and serverless functions, so it does not fit a Flask app with a SQLite file.
+
+Free plans have no permanent disk, so the database resets to the sample data when the service restarts. That is fine for a class demo.
+
+## Online payments (optional extension)
+
+Pasada does not take payments. If your group adds boundary payments online (PayMongo, Xendit, Stripe or HitPay):
+
+- Use **test mode / sandbox keys only** and the provider's test cards. Never real cards or real money.
+- Put keys in `.env` and never commit them.
+- Create the payment on the server, and mark it paid only after the provider's webhook confirms it.
+
+## Security notes
+
+- Passwords hashed with scrypt and a salt per user; never stored or returned in plain text.
+- All SQL uses `?` placeholders.
+- Roles are checked on the server for every page and endpoint.
+- Session cookie is HTTP-only; `SECRET_KEY` comes from the environment.
+- After login, the `next` redirect only allows paths on this site.
+- `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` headers on every response.
+
+## Contributors
+
+| Name | GitHub | Role |
+|---|---|---|
+| *Member 1* | @username | Pipeline and tests |
+| *Member 2* | @username | Flask pages and API |
+| *Member 3* | @username | Design and documentation |
+
+Each member commits from their own GitHub account so the repository's **Contributors** list shows everyone.

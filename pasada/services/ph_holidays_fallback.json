@@ -1,0 +1,18 @@
+{
+  "source": "Fixed-date Philippine regular and special holidays (Republic Act 9492 and yearly proclamations). Used only when the holiday API cannot be reached. Movable holidays such as Holy Week and Eid are not included.",
+  "fixed": [
+    { "monthDay": "01-01", "name": "New Year's Day" },
+    { "monthDay": "02-25", "name": "EDSA People Power Revolution Anniversary" },
+    { "monthDay": "04-09", "name": "Araw ng Kagitingan" },
+    { "monthDay": "05-01", "name": "Labor Day" },
+    { "monthDay": "06-12", "name": "Independence Day" },
+    { "monthDay": "08-21", "name": "Ninoy Aquino Day" },
+    { "monthDay": "11-01", "name": "All Saints' Day" },
+    { "monthDay": "11-30", "name": "Bonifacio Day" },
+    { "monthDay": "12-08", "name": "Feast of the Immaculate Conception" },
+    { "monthDay": "12-25", "name": "Christmas Day" },
+    { "monthDay": "12-30", "name": "Rizal Day" },
+    { "monthDay": "12-31", "name": "Last Day of the Year" }
+  ],
+  "lastMondayOfAugust": "National Heroes Day"
+}

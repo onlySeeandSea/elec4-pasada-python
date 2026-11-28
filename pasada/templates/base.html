@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Pasada{% endblock %} · Pasada</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  {% block head %}{% endblock %}
+</head>
+<body>
+{% if g.user %}
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="{{ url_for('views.dashboard') }}">Pasada<span>.</span></a>
+    {% set here = request.endpoint %}
+    <nav aria-label="Main">
+      <a href="{{ url_for('views.dashboard') }}" {% if here == 'views.dashboard' %}aria-current="page"{% endif %}>{{ 'My jeepney' if g.user.role == 'driver' else 'Dashboard' }}</a>
+      <a href="{{ url_for('views.trips') }}" {% if here == 'views.trips' %}aria-current="page"{% endif %}>Trips</a>
+      {% if g.user.role in ('admin', 'operator') %}<a href="{{ url_for('views.jeepneys') }}" {% if here == 'views.jeepneys' %}aria-current="page"{% endif %}>Jeepneys</a>{% endif %}
+      <a href="{{ url_for('views.routes') }}" {% if here == 'views.routes' %}aria-current="page"{% endif %}>Routes</a>
+      <a href="{{ url_for('views.fare_table') }}" {% if here == 'views.fare_table' %}aria-current="page"{% endif %}>Fares</a>
+      {% if g.user.role == 'admin' %}
+      <a href="{{ url_for('views.pipeline') }}" {% if here == 'views.pipeline' %}aria-current="page"{% endif %}>Pipeline</a>
+      <a href="{{ url_for('views.accounts') }}" {% if here == 'views.accounts' %}aria-current="page"{% endif %}>Accounts</a>
+      {% endif %}
+    </nav>
+    <div class="who">
+      <span><strong style="color:#fff">{{ g.user.full_name }}</strong> · {{ g.user.role }}</span>
+      <form method="post" action="{{ url_for('views.logout') }}"><button type="submit">Log out</button></form>
+    </div>
+  </div>
+</header>
+{% endif %}
+{% block body %}
+<main>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}<div class="flash {{ category }}" role="status">{{ message }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+{% endblock %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

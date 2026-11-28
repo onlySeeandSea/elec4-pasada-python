@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, board %}
+{% block title %}My jeepney{% endblock %}
+{% block content %}
+{% if jeep %}
+<div class="page-head">
+  <div>
+    <p>{{ jeep.body_name }} · <span class="plate">{{ jeep.plate_no }}</span> · operator {{ jeep.operator_name }}</p>
+    <h1 style="margin-top:.6rem">{{ board(jeep.origin, jeep.destination, 'big') }}</h1>
+  </div>
+</div>
+<dl class="figures">
+  <div><dt>Route length</dt><dd>{{ jeep.distance_km }} km</dd></div>
+  <div><dt>End-to-end fare</dt><dd>{{ fare[0]|peso }}</dd></div>
+  <div><dt>Student, senior, PWD</dt><dd>{{ fare[1]|peso }}</dd></div>
+  <div><dt>Seats</dt><dd>{{ jeep.capacity }}</dd></div>
+</dl>
+<div class="grid-2">
+  <section class="panel">
+    <h2>My last trips</h2>
+    {% with show_route=False, show_driver=False %}{% include "_trip_table.html" %}{% endwith %}
+    <p style="margin:1rem 0 0"><a href="{{ url_for('views.trips') }}">See all my trips</a></p>
+  </section>
+  <section class="panel first-on-mobile">
+    <h2>Log a trip</h2>
+    <form method="post" action="{{ url_for('views.log_trip') }}" novalidate>
+      <div class="row">
+        {{ field('trip_date', 'Date', form or {'trip_date': today}, errors, 'date', attrs='max="' ~ today ~ '" required') }}
+        {{ field('departure_time', 'Left the terminal', form, errors, 'time', attrs='required') }}
+      </div>
+      <div class="row">
+        {{ field('regular_pax', 'Regular passengers', form, errors, 'number', attrs='min="0" max="60" required') }}
+        {{ field('discounted_pax', 'Discounted', form or {'discounted_pax': 0}, errors, 'number', 'Students, seniors, PWD', 'min="0" max="60"') }}
+      </div>
+      {{ field('fare_collected', 'Fares collected (₱)', form, errors, 'number', attrs='min="0" step="0.25" required') }}
+      <button type="submit">Log trip</button>
+    </form>
+  </section>
+</div>
+{% else %}
+<h1>Welcome, {{ g.user.full_name }}</h1>
+<div class="flash ok">Your driver account is ready. The cooperative office will assign you to a jeepney; then you can log trips here.</div>
+<p><a href="{{ url_for('views.fare_table') }}">See the fare table</a> while you wait.</p>
+{% endif %}
+{% endblock %}

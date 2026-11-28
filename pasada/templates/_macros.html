@@ -1,0 +1,11 @@
+{% macro field(name, label, form, errors, type="text", hint=None, attrs="") -%}
+<label>{{ label }}
+  <input name="{{ name }}" type="{{ type }}" value="{{ form.get(name, '') }}" {{ attrs|safe }}{% if errors.get(name) %} aria-invalid="true" aria-describedby="err-{{ name }}"{% endif %}>
+  {% if errors.get(name) %}<span class="error-text" id="err-{{ name }}">{{ errors[name][:1]|upper }}{{ errors[name][1:] }}</span>{% endif %}
+  {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}
+</label>
+{%- endmacro %}
+
+{% macro board(origin, destination, size="small", off=False) -%}
+<span class="signboard {{ size }}{% if off %} off{% endif %}">{{ origin|replace(' City', '') }} <span class="via" aria-hidden="true">⇄</span><span class="sr-only"> to </span> {{ destination|replace(' City', '') }}</span>
+{%- endmacro %}

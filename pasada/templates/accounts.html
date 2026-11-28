@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Accounts{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Accounts</h1><p>{{ users|length }} accounts shown</p></div></div>
+<div class="grid-2">
+  <section class="panel">
+    <form class="toolbar" method="get">
+      <label>Role <select name="role"><option value="">All</option>{% for r in roles %}<option {% if r == role %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+      <label>Search <input name="q" value="{{ q }}" placeholder="Name or email"></label>
+      <button class="quiet" type="submit">Show</button>
+    </form>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Name</th><th>Email</th><th>Mobile</th><th>Role</th><th>Joined</th></tr></thead>
+      <tbody>{% for u in users %}<tr><td>{{ u.full_name }}</td><td>{{ u.email }}</td><td>{{ u.phone or '—' }}</td><td>{{ u.role }}</td><td>{{ u.created_at|nice_date }}</td></tr>
+      {% else %}<tr><td colspan="5" class="empty">No accounts match.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  <section class="panel">
+    <h2>Create an account</h2>
+    <form method="post" novalidate>
+      {{ field('full_name', 'Full name', form, errors, attrs='required') }}
+      {{ field('email', 'Email', form, errors, 'email', attrs='required') }}
+      {{ field('phone', 'Mobile number', form, errors, 'tel', attrs='placeholder="09181234567"') }}
+      <label>Role <select name="role">{% for r in ('operator', 'driver', 'admin') %}<option {% if form.get('role') == r %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+      {{ field('password', 'Temporary password', {}, errors, 'text', 'Give it to the person in private.', 'required') }}
+      <button type="submit">Create account</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, board %}
+{% block title %}Log in{% endblock %}
+{% block body %}
+<div class="login">
+  <section class="login-road" aria-label="About Pasada">
+    <span class="brand">Pasada<span>.</span></span>
+    <div class="boards" aria-hidden="true">
+      {{ board('Dagupan', 'Lingayen', 'big') }}
+      {{ board('Dagupan', 'Manaoag') }}
+      {{ board('Dagupan', 'Urdaneta') }}
+    </div>
+    <p>Trip logs and fares for the Kapatiran Jeepney Transport Cooperative. Drivers log each trip, operators see what their units earn, and the office catches short collections before boundary day.</p>
+    <footer>Sample system for ELEC 4 (Python). The cooperative, people and plates are made up.
+      <a href="{{ url_for('views.architecture') }}">How it works</a> · <a href="{{ url_for('views.fare_table') }}">Fare table</a> · <a href="{{ url_for('views.compare') }}">UI before and after</a></footer>
+  </section>
+  <section class="login-form">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}<div class="flash {{ category }}" role="status">{{ message }}</div>{% endfor %}
+    {% endwith %}
+    <nav class="tabs" aria-label="Account">
+      <a href="{{ url_for('views.login') }}" {% if tab != 'register' %}aria-current="page"{% endif %}>Log in</a>
+      <a href="{{ url_for('views.login', tab='register') }}" {% if tab == 'register' %}aria-current="page"{% endif %}>New driver account</a>
+    </nav>
+    {% if tab == 'register' %}
+    <form method="post" action="{{ url_for('views.login', tab='register') }}" novalidate>
+      <input type="hidden" name="action" value="register">
+      <p class="muted">For drivers. Operator and admin accounts are made by the cooperative office.</p>
+      {{ field('full_name', 'Full name', form, errors, attrs='autocomplete="name" required') }}
+      {{ field('email', 'Email', form, errors, 'email', attrs='autocomplete="email" required') }}
+      {{ field('phone', 'Mobile number', form, errors, 'tel', attrs='placeholder="09181234567"') }}
+      {{ field('password', 'Password', {}, errors, 'password', 'At least 8 characters with letters and numbers.', 'autocomplete="new-password" required') }}
+      <button type="submit">Create driver account</button>
+    </form>
+    {% else %}
+    <form method="post" novalidate>
+      <input type="hidden" name="action" value="login">
+      {{ field('email', 'Email', form, errors, 'email', attrs='autocomplete="username" required') }}
+      {{ field('password', 'Password', {}, errors, 'password', attrs='autocomplete="current-password" required') }}
+      <button type="submit">Log in</button>
+    </form>
+    <div class="samples">
+      <strong>Sample accounts</strong> <span class="muted">(password Pasada@2026)</span>
+      <p style="margin:.5rem 0 0">
+        {% for email, label in [('admin01@pasada.test', 'Admin'), ('operator01@pasada.test', 'Operator'), ('driver01@pasada.test', 'Driver')] %}
+        <form method="post"><input type="hidden" name="action" value="login"><input type="hidden" name="email" value="{{ email }}"><input type="hidden" name="password" value="Pasada@2026"><button class="quiet small" type="submit">{{ label }}</button></form>
+        {% endfor %}
+      </p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

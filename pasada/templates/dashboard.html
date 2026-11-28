@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_macros.html" import board %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+{% set t = stats.totals %}
+<div class="page-head">
+  <div>
+    <h1>{{ 'Cooperative dashboard' if g.user.role == 'admin' else 'My units' }}</h1>
+    <p>{{ stats.start|nice_date }} to {{ stats.end|nice_date }}{% if g.user.role == 'operator' %} · {{ stats.fleet.jeepneys }} jeepneys you own{% endif %}</p>
+  </div>
+  <form class="toolbar" method="get" style="margin:0">
+    <label>Period <select name="days" onchange="this.form.submit()">
+      {% for d in (7, 14, 30) %}<option value="{{ d }}" {% if d == days %}selected{% endif %}>Last {{ d }} days</option>{% endfor %}
+    </select></label>
+    <noscript><button class="quiet" type="submit">Show</button></noscript>
+  </form>
+</div>
+
+<dl class="figures">
+  <div><dt>Trips</dt><dd>{{ '{:,}'.format(t.trips) }}</dd></div>
+  <div><dt>Passengers</dt><dd>{{ '{:,}'.format(t.passengers) }}</dd></div>
+  <div><dt>Fares collected</dt><dd>{{ t.collected|peso }}</dd></div>
+  <div><dt>Collected vs expected</dt><dd>{{ t.collection_rate }}%</dd></div>
+  <div><dt>Short trips (under 90%)</dt><dd class="{{ 'warn' if t.short_trips }}">{{ t.short_trips }}</dd></div>
+</dl>
+
+<div class="grid-2">
+  <section class="panel chart" aria-labelledby="daily-title">
+    <h2 id="daily-title">Passengers per day</h2>
+    {% set maxp = (stats.daily|map(attribute='passengers')|max) or 1 %}
+    {% set n = stats.daily|length %}
+    {% set w = 640 %}{% set h = 220 %}{% set pad = 28 %}
+    {% set step = (w - pad) / n %}
+    <svg viewBox="0 0 {{ w }} {{ h + 34 }}" role="img" aria-label="Passengers per day, highest {{ maxp }}">
+      <line class="axis" x1="{{ pad }}" y1="{{ h }}" x2="{{ w }}" y2="{{ h }}"/>
+      <text x="0" y="14">{{ '{:,}'.format(maxp) }}</text>
+      <line class="axis" x1="{{ pad }}" y1="10" x2="{{ w }}" y2="10" stroke-dasharray="2 4"/>
+      {% for d in stats.daily %}
+        {% set bh = (d.passengers / maxp) * (h - 12) %}
+        {% set x = pad + loop.index0 * step + 2 %}
+        <rect class="bar" tabindex="0" x="{{ x }}" y="{{ h - bh }}" width="{{ step - 4 }}" height="{{ bh }}" rx="3"
+              data-tip="{{ d.trip_date|nice_date }}: {{ '{:,}'.format(d.passengers) }} passengers on {{ d.trips }} trips, {{ d.collected|peso }}{% if d.rain_mm and d.rain_mm >= 10 %}, rainy ({{ d.rain_mm }} mm){% endif %}">
+          <title>{{ d.trip_date|nice_date }}: {{ d.passengers }} passengers</title></rect>
+        {% if loop.first or loop.last or loop.index0 % 3 == 0 %}
+        <text x="{{ x + (step - 4) / 2 }}" y="{{ h + 18 }}" text-anchor="middle">{{ d.trip_date[5:] }}</text>
+        {% endif %}
+      {% endfor %}
+    </svg>
+    <p class="chart-tip" aria-live="polite">Point at or tab to a bar for that day's numbers.</p>
+  </section>
+
+  <section class="panel chart" aria-labelledby="route-title">
+    <h2 id="route-title">Fares by route</h2>
+    {% set maxc = (stats.by_route|map(attribute='collected')|max) or 1 %}
+    <svg viewBox="0 0 360 {{ stats.by_route|length * 28 + 4 }}" role="img" aria-label="Fares collected by route, top {{ stats.by_route|length }}">
+      {% for r in stats.by_route %}
+        {% set y = loop.index0 * 28 %}
+        <text x="0" y="{{ y + 17 }}">{{ r.destination|replace(' City', '') }}</text>
+        <rect class="bar" tabindex="0" x="108" y="{{ y + 5 }}" width="{{ (r.collected / maxc) * 170 }}" height="16" rx="3"
+              data-tip="{{ r.origin }} to {{ r.destination }}: {{ r.collected|peso }} from {{ r.trips }} trips"><title>{{ r.code }} {{ r.collected|peso }}</title></rect>
+        <text class="value" x="{{ 112 + (r.collected / maxc) * 170 }}" y="{{ y + 17 }}">{{ '₱{:,.0f}'.format(r.collected) }}</text>
+      {% else %}
+        <text x="0" y="18">No trips in this period.</text>
+      {% endfor %}
+    </svg>
+    <p class="chart-tip" aria-live="polite"></p>
+  </section>
+</div>
+
+<section class="panel">
+  <h2>Routes in this period</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Route</th><th class="num">Trips</th><th class="num">Passengers</th><th class="num">Collected</th></tr></thead>
+    <tbody>
+    {% for r in stats.by_route %}<tr><td>{{ board(r.origin, r.destination) }}</td><td class="num">{{ r.trips }}</td><td class="num">{{ '{:,}'.format(r.passengers) }}</td><td class="num">{{ r.collected|peso }}</td></tr>
+    {% else %}<tr><td colspan="4" class="empty">No trips yet in this period.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if g.user.role == 'admin' %}<p class="muted" style="margin:1rem 0 0">Accounts: {{ stats.users.admin }} admins, {{ stats.users.operator }} operators, {{ stats.users.driver }} drivers. {{ stats.fleet.with_driver }} of {{ stats.fleet.jeepneys }} jeepneys have a driver.</p>{% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/charts.js') }}"></script>{% endblock %}

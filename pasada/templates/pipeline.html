@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Data pipeline{% endblock %}
+{% block content %}
+{% set log = last.log if last else {} %}
+{% set counts = {} %}
+{% for s in (log.get('stages') or []) %}{% set _ = counts.update({s.stage: s.rows_out}) %}{% endfor %}
+<div class="page-head">
+  <div><h1>Trip-log pipeline</h1>
+    <p>Drivers' phones upload CSV trip logs into <code>data/raw/</code>. The pipeline reads every file in every sub-folder, fixes what it can, sets aside what it cannot, and stores new trips.</p></div>
+  <form method="post"><button type="submit">Run pipeline now</button></form>
+</div>
+
+<section class="panel">
+  <h2>How the data flows{% if last %} <span class="muted" style="font-size:1rem;font-weight:400">· numbers from run {{ last.id }}</span>{% endif %}</h2>
+  <pre class="mermaid" hidden>
+flowchart LR
+  raw[("data/raw/<br/>{{ last.files if last else '?' }} CSV files")] --> A
+  A["1 Acquire<br/>{{ counts.get('Acquire', '—') }} rows read"] --> C["2 Clean<br/>{{ counts.get('Clean', '—') }} rows"]
+  C --> V["3 Validate<br/>{{ counts.get('Validate', '—') }} valid"]
+  V --> D["4 Deduplicate<br/>{{ counts.get('Deduplicate', '—') }} unique"]
+  D --> E["5 Enrich<br/>fare, rain, holidays"]
+  E --> S["6 Store<br/>{{ last.rows_stored if last else '—' }} new trips"]
+  S --> R["7 Report"]
+  V -. bad rows .-> X[["rejects CSV<br/>{{ last.rejected if last else '—' }} rows"]]
+  D -. repeats .-> X
+  W(["Open-Meteo rainfall"]) -.-> E
+  H(["Nager.Date holidays"]) -.-> E
+  S --> DB[("SQLite trips")]
+  classDef api fill:#fff,stroke:#1d3f8f,stroke-dasharray:4 3;
+  class W,H api
+  </pre>
+  <div class="flow-fallback" aria-label="Pipeline flow">
+    <span>data/raw · {{ last.files if last else '?' }} files</span>
+    {% for name, _ in stages %}<span aria-hidden="true">→</span><span><b>{{ loop.index }} {{ name }}</b>{% if counts.get(name) is not none and counts.get(name) is defined %} · {{ counts.get(name) }} rows{% endif %}</span>{% endfor %}
+    <span aria-hidden="true">→</span><span>SQLite trips</span>
+  </div>
+  <p class="muted flow-note">This is the plain version of the diagram. With an internet connection the page draws it with Mermaid.</p>
+</section>
+
+<div class="grid-2">
+  <section class="panel">
+    <h2>The seven stages</h2>
+    <ol class="stage-list">
+      {% for name, description in stages %}
+      {% set ms = (log.get('stages') or [])|selectattr('stage', 'equalto', name)|map(attribute='ms')|first %}
+      <li><strong>{{ name }}</strong><span>{{ description }}</span><span class="num muted">{% if ms is defined and ms is not none %}{{ ms }} ms{% endif %}</span></li>
+      {% endfor %}
+    </ol>
+    <p class="muted" style="margin:1rem 0 0">Code: <code>pasada/pipeline/stages.py</code>. Each stage is a class that inherits from <code>PipelineStage</code> and overrides <code>process()</code>.</p>
+  </section>
+
+  <section class="panel">
+    <h2>{{ 'This run' if result else 'Last run' }}</h2>
+    {% if last %}
+      <dl class="figures" style="grid-template-columns:1fr 1fr">
+        <div><dt>New trips stored</dt><dd>{{ last.rows_stored }}</dd></div>
+        <div><dt>Already imported</dt><dd>{{ last.duplicates }}</dd></div>
+        <div><dt>Rows set aside</dt><dd class="{{ 'warn' if last.rejected }}">{{ last.rejected }}</dd></div>
+        <div><dt>Status</dt><dd>{{ last.status }}</dd></div>
+      </dl>
+      <p class="muted">{{ 'Rainfall came from Open-Meteo' if log.get('weather_source') == 'api' else 'Open-Meteo could not be reached, so rainfall is left blank' }}. {{ 'Holidays came from Nager.Date' if log.get('holiday_source') == 'api' else 'Holidays came from the built-in list because Nager.Date could not be reached' }}.
+      {% if log.get('rejects_file') %}Rejected rows are saved in <code>data/rejects/{{ log.rejects_file }}</code>.{% endif %}</p>
+      {% set reasons = (log.get('report') or {}).get('reject_reasons') or {} %}
+      {% if reasons %}
+      <h3>Why rows were set aside</h3>
+      <ul>{% for reason, n in reasons.items() %}<li>{{ reason }}{% if n > 1 %} ({{ n }} rows){% endif %}</li>{% endfor %}</ul>
+      {% endif %}
+      {% set short = (log.get('report') or {}).get('short_collections') or [] %}
+      {% if short %}<p><span class="short">{{ short|length }} imported trips</span> collected under 90% of the expected fare. <a href="{{ url_for('views.trips', source='pipeline') }}">See imported trips</a></p>{% endif %}
+    {% else %}
+      <p>The pipeline has not run yet. Press <b>Run pipeline now</b>.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <h2>Run history</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Run</th><th>Started (UTC)</th><th>By</th><th>Status</th><th class="num">Files</th><th class="num">Rows read</th><th class="num">Stored</th><th class="num">Already imported</th><th class="num">Set aside</th></tr></thead>
+    <tbody>{% for r in runs %}<tr><td>{{ r.id }}</td><td>{{ r.started_at[:16]|replace('T', ' ') }}</td><td>{{ r.run_by_name or '—' }}</td><td>{{ r.status }}</td><td class="num">{{ r.files }}</td><td class="num">{{ r.rows_read }}</td><td class="num">{{ r.rows_stored }}</td><td class="num">{{ r.duplicates }}</td><td class="num">{{ r.rejected }}</td></tr>
+    {% else %}<tr><td colspan="9" class="empty">No runs yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script type="module">
+  try {
+    const { default: mermaid } = await import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs');
+    mermaid.initialize({ startOnLoad: false, theme: 'neutral', fontFamily: 'Segoe UI, system-ui, sans-serif' });
+    const diagram = document.querySelector('.mermaid');
+    diagram.hidden = false;
+    await mermaid.run({ nodes: [diagram] });
+    document.querySelectorAll('.flow-fallback, .flow-note').forEach((el) => { el.hidden = true; });
+  } catch (err) {
+    // Offline or blocked CDN: keep the plain flow that is already on the page.
+    document.querySelector('.mermaid').hidden = true;
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,233 @@
+"""Web pages (server-rendered with Jinja templates)."""
+from __future__ import annotations
+
+import json
+from datetime import date
+
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, send_file, url_for
+from werkzeug.security import check_password_hash
+
+from . import fares, repository as repo
+from .config import ROOT
+from .auth import login_required, roles_required, sign_in, sign_out
+from .db import get_db
+from .pipeline import run_pipeline
+from .pipeline.stages import AcquireStage, CleanStage, DeduplicateStage, EnrichStage, ReportStage, StoreStage, ValidateStage
+from .validation import ROLES, ValidationError, validate_route, validate_trip, validate_user
+
+views = Blueprint("views", __name__)
+
+STAGES = [AcquireStage, CleanStage, ValidateStage, DeduplicateStage, EnrichStage, StoreStage, ReportStage]
+
+
+@views.app_errorhandler(404)
+def not_found(_exc):
+    if request.path.startswith("/api/"):
+        return {"error": "Endpoint not found"}, 404
+    return render_template("error.html", title="Page not found", message="That page does not exist."), 404
+
+
+# ---------- log in / sign up ----------
+
+@views.route("/", methods=["GET", "POST"])
+def login():
+    if g.user:
+        return redirect(url_for("views.dashboard"))
+    form, errors, tab = {}, {}, request.args.get("tab", "login")
+    if request.method == "POST":
+        form = request.form.to_dict()
+        if form.get("action") == "register":
+            tab = "register"
+            try:
+                user = repo.create_user(get_db(), validate_user({**form, "role": "driver"}, allow_roles=("driver",)))
+                sign_in(user)
+                flash(f"Welcome, {user['full_name']}. Your driver account is ready.", "ok")
+                return redirect(url_for("views.dashboard"))
+            except ValidationError as exc:
+                errors = exc.errors
+            except repo.Conflict as exc:
+                errors = {"email": str(exc)}
+        else:
+            row = repo.find_user_by_email(get_db(), form.get("email", ""))
+            if row and check_password_hash(row["password_hash"], form.get("password", "")):
+                sign_in(row)
+                target = request.args.get("next", "")
+                return redirect(target if target.startswith("/") and not target.startswith("//") else url_for("views.dashboard"))
+            errors = {"password": "Incorrect email or password"}
+    return render_template("login.html", form=form, errors=errors, tab=tab)
+
+
+@views.post("/logout")
+def logout():
+    sign_out()
+    flash("You are logged out.", "ok")
+    return redirect(url_for("views.login"))
+
+
+# ---------- dashboard ----------
+
+@views.get("/dashboard")
+@login_required
+def dashboard():
+    db = get_db()
+    if g.user["role"] == "driver":
+        jeep = repo.jeepney_for_driver(db, g.user["id"])
+        trips = repo.list_trips(db, g.user, limit=15)
+        return render_template("driver.html", jeep=jeep, trips=trips, today=date.today().isoformat(), form={}, errors={},
+                               fare=(fares.regular_fare(jeep["distance_km"]), fares.discounted_fare(jeep["distance_km"])) if jeep else None)
+    days = int(request.args.get("days", 14))
+    stats = repo.dashboard_stats(db, g.user, max(7, min(days, 60)))
+    return render_template("dashboard.html", stats=stats, days=stats["days"])
+
+
+@views.post("/trips/new")
+@roles_required("driver")
+def log_trip():
+    db = get_db()
+    form = request.form.to_dict()
+    try:
+        trip = repo.create_trip(db, g.user, validate_trip(form), current_app.extensions["weather"], current_app.extensions["holidays"])
+        short = trip["fare_collected"] < trip["expected_fare"] * 0.9
+        flash(f"Trip logged: {trip['departure_time']} on {trip['trip_date']}, {trip['passengers']} passengers. "
+              f"Expected fare ₱{trip['expected_fare']:,.2f}" + (". Collected is more than 10% below that." if short else "."),
+              "warn" if short else "ok")
+        return redirect(url_for("views.dashboard"))
+    except ValidationError as exc:
+        errors = exc.errors
+    except repo.Conflict as exc:
+        errors = {"departure_time": str(exc)}
+    jeep = repo.jeepney_for_driver(db, g.user["id"])
+    return render_template("driver.html", jeep=jeep, trips=repo.list_trips(db, g.user, limit=15), today=date.today().isoformat(),
+                           form=form, errors=errors,
+                           fare=(fares.regular_fare(jeep["distance_km"]), fares.discounted_fare(jeep["distance_km"])) if jeep else None), 400
+
+
+# ---------- trips ----------
+
+@views.get("/trips")
+@login_required
+def trips():
+    a = request.args
+    db = get_db()
+    result = repo.list_trips(db, g.user, a.get("route") or None, a.get("from") or None, a.get("to") or None,
+                             a.get("source") or None, limit=300)
+    return render_template("trips.html", trips=result, routes=repo.list_routes(db), args=a)
+
+
+# ---------- routes and fares ----------
+
+@views.route("/routes", methods=["GET", "POST"])
+@login_required
+def routes():
+    db = get_db()
+    form, errors = {}, {}
+    if request.method == "POST":
+        if g.user["role"] != "admin":
+            flash("Only admins can change routes.", "error")
+            return redirect(url_for("views.routes"))
+        if "toggle" in request.form:
+            route = repo.set_route_active(db, int(request.form["toggle"]), request.form.get("active") == "1")
+            flash(f"Route {route['code']} is now {'active' if route['active'] else 'suspended'}.", "ok")
+            return redirect(url_for("views.routes"))
+        form = request.form.to_dict()
+        try:
+            route = repo.create_route(db, validate_route(form))
+            flash(f"Added route {route['code']}.", "ok")
+            return redirect(url_for("views.routes"))
+        except ValidationError as exc:
+            errors = exc.errors
+        except repo.Conflict as exc:
+            errors = {"code": str(exc)}
+    return render_template("routes.html", routes=repo.list_routes(db), form=form, errors=errors)
+
+
+@views.get("/fares")
+def fare_table():
+    km = request.args.get("km", "")
+    result = None
+    try:
+        if km:
+            result = {"km": float(km), "regular": fares.regular_fare(float(km)), "discounted": fares.discounted_fare(float(km))}
+    except ValueError:
+        flash("Enter a distance greater than 0 km.", "error")
+    return render_template("fares.html", matrix=fares.fare_matrix(40), result=result, km=km, rules=fares)
+
+
+# ---------- jeepneys ----------
+
+@views.route("/jeepneys", methods=["GET", "POST"])
+@roles_required("admin", "operator")
+def jeepneys():
+    db = get_db()
+    if request.method == "POST":
+        if g.user["role"] != "admin":
+            flash("Only admins can assign drivers.", "error")
+        else:
+            driver = request.form.get("driver_id") or None
+            try:
+                jeep = repo.assign_driver(db, int(request.form["jeepney_id"]), int(driver) if driver else None)
+                flash(f"{jeep['plate_no']} now has {jeep['driver_name'] or 'no driver'}.", "ok")
+            except (repo.NotFound, repo.Conflict) as exc:
+                flash(str(exc), "error")
+        return redirect(url_for("views.jeepneys"))
+    operator = g.user["id"] if g.user["role"] == "operator" else None
+    return render_template("jeepneys.html", jeepneys=repo.list_jeepneys(db, operator), free_drivers=repo.unassigned_drivers(db))
+
+
+# ---------- accounts ----------
+
+@views.route("/accounts", methods=["GET", "POST"])
+@roles_required("admin")
+def accounts():
+    db = get_db()
+    form, errors = {}, {}
+    if request.method == "POST":
+        form = request.form.to_dict()
+        try:
+            user = repo.create_user(db, validate_user(form))
+            flash(f"Created {user['role']} account for {user['full_name']}.", "ok")
+            return redirect(url_for("views.accounts", role=user["role"]))
+        except ValidationError as exc:
+            errors = exc.errors
+        except repo.Conflict as exc:
+            errors = {"email": str(exc)}
+    role = request.args.get("role") if request.args.get("role") in ROLES else None
+    return render_template("accounts.html", users=repo.list_users(db, role, request.args.get("q")), role=role,
+                           q=request.args.get("q", ""), form=form, errors=errors, roles=ROLES)
+
+
+# ---------- pipeline ----------
+
+@views.route("/pipeline", methods=["GET", "POST"])
+@roles_required("admin")
+def pipeline():
+    db = get_db()
+    result = None
+    if request.method == "POST":
+        cfg = current_app.config
+        result = run_pipeline(db, cfg["RAW_DIR"], cfg["REJECTS_DIR"], current_app.extensions["weather"],
+                              current_app.extensions["holidays"], run_by=g.user["id"], today=cfg.get("TODAY"))
+        if result["status"] == "success":
+            s = result["stats"]
+            flash(f"Pipeline finished: {s.get('rows_stored', 0)} new trips stored, {len(result['rejected'])} rows set aside.", "ok")
+        else:
+            flash(f"Pipeline stopped: {result['error']}", "error")
+    runs = repo.list_pipeline_runs(db)
+    for run in runs:
+        run["log"] = json.loads(run["stage_log"] or "{}")
+    last = runs[0] if runs else None
+    return render_template("pipeline.html", runs=runs, last=last, result=result,
+                           stages=[(cls.name, cls.description) for cls in STAGES])
+
+
+# ---------- docs pages ----------
+
+@views.get("/architecture")
+def architecture():
+    # The same standalone page that is kept in the repository as docs/architecture.html.
+    return send_file(ROOT / "docs" / "architecture.html", mimetype="text/html")
+
+
+@views.get("/compare")
+def compare():
+    return render_template("compare.html")

@@ -1,0 +1,21 @@
+{% from "_macros.html" import board %}
+<div class="table-wrap"><table>
+  <thead><tr><th>Date</th><th>Time</th><th>Jeepney</th>{% if show_route %}<th>Route</th>{% endif %}{% if show_driver %}<th>Driver</th>{% endif %}
+    <th class="num">Passengers</th><th class="num">Collected</th><th class="num">Expected</th><th class="num">Difference</th><th>Notes</th></tr></thead>
+  <tbody>
+  {% for t in trips %}
+    {% set short = t.fare_collected < t.expected_fare * 0.9 %}
+    <tr>
+      <td>{{ t.trip_date|nice_date }}</td><td>{{ t.departure_time }}</td><td><span class="plate">{{ t.plate_no }}</span></td>
+      {% if show_route %}<td>{{ board(t.origin, t.destination) }}</td>{% endif %}
+      {% if show_driver %}<td>{{ t.driver_name }}</td>{% endif %}
+      <td class="num">{{ t.passengers }} <span class="muted">({{ t.discounted_pax }} disc.)</span></td>
+      <td class="num">{{ t.fare_collected|peso }}</td><td class="num">{{ t.expected_fare|peso }}</td>
+      <td class="num {{ 'short' if short }}">{{ '{:+,.2f}'.format(t.variance) }}</td>
+      <td>{% if short %}<span class="short">Short</span> {% endif %}{% if t.is_holiday %}<span class="tag holiday">Holiday</span> {% endif %}{% if t.rain_mm and t.rain_mm >= 10 %}<span class="tag">Rain {{ t.rain_mm }} mm</span> {% endif %}{% if t.source == 'pipeline' %}<span class="tag pipeline">From CSV</span>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="10" class="empty">No trips match. Try a wider date range.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>

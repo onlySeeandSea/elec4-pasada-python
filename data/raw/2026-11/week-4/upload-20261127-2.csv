@@ -1,0 +1,37 @@
+date,time,plate,route,driver_email,regular,discounted,collected
+2026-11-27,5:45,USD 535,dgp-lab, driver13@pasada.test ,15,5,1004
+2026-11-27,08:30,usd 535,DGP-LAB, driver13@pasada.test ,16,5,1074
+2026-11-27,13:15,usd 535,DGP-LAB, driver13@pasada.test ,17,3,923
+2026-11-27,5:45,WSN-637,DGP-BAS, driver14@pasada.test ,7,3,429
+2026-11-27,08:30,WSN 637,DGP-BAS, driver14@pasada.test ,13,4,879
+2026-11-27,13:15,WSN-637,DGP-BAS, driver14@pasada.test ,12,2,767
+2026-11-27,5:45,pvs 625,DGP-URD, DRIVER15@PASADA.TEST ,9,2,592
+2026-11-27,08:30,PVS 625,DGP-URD, driver15@pasada.test ,11,5,866
+2026-11-27,13:15,PVS 625,DGP-URD, driver15@pasada.test ,8,4,641
+2026-11-27,5:45,AVH 884,DGP-POZ, driver16@pasada.test ,17,3,1102
+2026-11-27,08:30,AVH 884,DGP-POZ, driver16@pasada.test ,13,4,763
+2026-11-27,13:15,AVH 884,dgp-poz, driver16@pasada.test ,9,1,575
+2026-11-27,5:45,bzt 786,DGP-BUG, driver17@pasada.test ,7,1,506
+2026-11-27,08:30,BZT 786,dgp-bug, driver17@pasada.test ,13,1,741
+2026-11-27,13:15,BZT 786,DGP-BUG, driver17@pasada.test ,10,1,685
+2026-11-27,5:45,ZWP 581,DGP-BYB, driver18@pasada.test ,12,2,964
+2026-11-27,08:30,ZWP 581,DGP-BYB, DRIVER18@PASADA.TEST ,7,1,543
+2026-11-27,13:15,ZWP 581,DGP-BYB, driver18@pasada.test ,6,0,432
+2026-11-27,5:45,SHD 741,DGP-VIL, driver19@pasada.test ,11,2,915
+2026-11-27,08:30,shd 741,dgp-vil, driver19@pasada.test ,6,1,428
+2026-11-27,13:15,shd 741,DGP-VIL, driver19@pasada.test ,13,3,1107
+2026-11-27,5:45,YSZ 658,DGP-SUL, driver20@pasada.test ,14,4,1404
+2026-11-27,08:30,YSZ-658,DGP-SUL, driver20@pasada.test ,15,3,1445
+2026-11-27,13:15,YSZ 658,DGP-SUL, driver20@pasada.test ,9,1,818
+2026-11-27,5:45,UNY 415,DGP-ALA, driver21@pasada.test ,8,2,1247
+2026-11-27,08:30,UNY 415,DGP-ALA, driver21@pasada.test ,5,2,878
+2026-11-27,13:15,UNY 415,DGP-ALA, driver21@pasada.test ,5,2,870
+2026-11-27,5:45,XTZ 590,DGP-TAP, DRIVER22@PASADA.TEST ,11,4,180
+2026-11-27,08:30,XTZ 590,DGP-TAP, driver22@pasada.test ,13,1,177
+2026-11-27,13:15,XTZ 590,dgp-tap, driver22@pasada.test ,10,2,150
+2026-11-27,5:45,PGK 951,DGP-BON, driver23@pasada.test ,7,2,140
+2026-11-27,08:30,PGK 951,DGP-BON, driver23@pasada.test ,10,4,217
+2026-11-27,13:15,PGK 951,DGP-BON, driver23@pasada.test ,13,2,243
+2026-11-27,5:45,abe 771,DGP-CAL, driver24@pasada.test ,9,1,175
+2026-11-27,08:30,ABE-771,DGP-CAL, driver24@pasada.test ,6,2,137
+2026-11-27,13:15,ABE 771,DGP-CAL, driver24@pasada.test ,7,2,160

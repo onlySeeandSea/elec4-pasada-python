@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, board %}
+{% block title %}Routes{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Routes</h1><p>{{ routes|selectattr('active')|list|length }} active routes out of Dagupan City</p></div></div>
+<div class="{{ 'grid-2' if g.user.role == 'admin' }}">
+<section class="panel">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Route</th><th>Code</th><th class="num">Distance</th><th class="num">Fare</th><th class="num">Discounted</th><th class="num">Jeepneys</th><th class="num">Trips (30 days)</th>{% if g.user.role == 'admin' %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for r in routes %}
+      <tr>
+        <td>{{ board(r.origin, r.destination, off=not r.active) }}{% if not r.active %} <span class="tag">Suspended</span>{% endif %}</td>
+        <td>{{ r.code }}</td><td class="num">{{ r.distance_km }} km</td><td class="num">{{ r.regular_fare|peso }}</td><td class="num">{{ r.discounted_fare|peso }}</td>
+        <td class="num">{{ r.jeepneys }}</td><td class="num">{{ r.trips_30d }}</td>
+        {% if g.user.role == 'admin' %}<td class="num"><form method="post"><input type="hidden" name="toggle" value="{{ r.id }}"><input type="hidden" name="active" value="{{ 0 if r.active else 1 }}"><button class="quiet small" type="submit">{{ 'Suspend' if r.active else 'Reopen' }}</button></form></td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% if g.user.role == 'admin' %}
+<section class="panel">
+  <h2>Add a route</h2>
+  <form method="post" novalidate>
+    {{ field('code', 'Route code', form, errors, hint='Three letters, dash, three letters: DGP-STO', attrs='required') }}
+    {{ field('origin', 'From', form, errors, attrs='required') }}
+    {{ field('destination', 'To', form, errors, attrs='required') }}
+    {{ field('distance_km', 'Distance (km)', form, errors, 'number', attrs='step="0.1" min="1" required') }}
+    <button type="submit">Add route</button>
+  </form>
+</section>
+{% endif %}
+</div>
+{% endblock %}
