@@ -14,3 +14,6 @@ services:
         generateValue: true
       - key: DATABASE
         value: /tmp/pasada.db
+      # Xendit test key: add the value in Render's Environment tab, never here.
+      - key: XENDIT_SECRET_KEY
+        sync: false

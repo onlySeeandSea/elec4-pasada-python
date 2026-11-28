@@ -243,4 +243,144 @@ def list_pipeline_runs(conn, limit: int = 10) -> list[dict]:
 
 def table_counts(conn) -> dict:
     return {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-            for t in ("users", "routes", "jeepneys", "trips", "pipeline_runs")}
+            for t in ("users", "routes", "jeepneys", "trips", "boundaries", "pipeline_runs")}
+
+
+# ---------- boundaries and online payments ----------
+
+BOUNDARY_SELECT = """
+    SELECT b.*, j.plate_no, j.body_name, r.code AS route_code, r.origin, r.destination,
+           d.full_name AS driver_name, d.email AS driver_email, o.full_name AS operator_name
+    FROM boundaries b JOIN jeepneys j ON j.id = b.jeepney_id JOIN routes r ON r.id = j.route_id
+    JOIN users d ON d.id = b.driver_id JOIN users o ON o.id = b.operator_id"""
+
+
+def boundary_scope(user: dict) -> tuple[str, list]:
+    """Drivers see their own boundaries, operators their jeepneys', admins all of them."""
+    if user["role"] == "driver":
+        return " AND b.driver_id = ?", [user["id"]]
+    if user["role"] == "operator":
+        return " AND b.operator_id = ?", [user["id"]]
+    return "", []
+
+
+def sync_boundaries(conn) -> int:
+    """Create the boundary owed for every jeepney-day that has trips (safe to run again: one per day)."""
+    cur = conn.execute("""
+        INSERT OR IGNORE INTO boundaries (jeepney_id, driver_id, operator_id, work_date, amount)
+        SELECT t.jeepney_id, MIN(t.driver_id), j.operator_id, t.trip_date, j.boundary_rate
+        FROM trips t JOIN jeepneys j ON j.id = t.jeepney_id
+        GROUP BY t.jeepney_id, t.trip_date""")
+    return cur.rowcount
+
+
+def list_boundaries(conn, user: dict, status: str | None = None, limit: int = 200) -> list[dict]:
+    sync_boundaries(conn)
+    conn.commit()
+    where, args = boundary_scope(user)
+    if status in ("paid", "unpaid"):
+        where += " AND b.status = ?"
+        args.append(status)
+    args.append(max(1, min(int(limit), 1000)))
+    return rows(conn.execute(BOUNDARY_SELECT + " WHERE 1 = 1" + where + " ORDER BY b.work_date DESC, j.plate_no LIMIT ?", args))
+
+
+def boundary_totals(conn, user: dict) -> dict:
+    where, args = boundary_scope(user)
+    row = conn.execute(f"""
+        SELECT COUNT(*) AS days,
+               COALESCE(SUM(CASE WHEN b.status = 'paid' THEN b.amount END), 0) AS paid,
+               COALESCE(SUM(CASE WHEN b.status = 'unpaid' THEN b.amount END), 0) AS unpaid,
+               COALESCE(SUM(CASE WHEN b.status = 'unpaid' THEN 1 END), 0) AS unpaid_days,
+               COALESCE(SUM(CASE WHEN b.method = 'xendit' THEN 1 END), 0) AS paid_online
+        FROM boundaries b WHERE 1 = 1{where}""", args).fetchone()
+    return dict(row)
+
+
+def get_boundary(conn, boundary_id: int) -> dict:
+    row = conn.execute(BOUNDARY_SELECT + " WHERE b.id = ?", (boundary_id,)).fetchone()
+    if not row:
+        raise NotFound("Boundary not found")
+    return dict(row)
+
+
+ONLINE_SELECT = """
+    SELECT p.*, b.work_date, b.receipt_no, j.plate_no
+    FROM online_payments p JOIN boundaries b ON b.id = p.boundary_id JOIN jeepneys j ON j.id = b.jeepney_id"""
+
+
+def list_online_payments(conn, driver_id: int | None = None, status: str | None = None, limit: int = 50) -> list[dict]:
+    where, args = "", []
+    if driver_id:
+        where += " AND p.driver_id = ?"
+        args.append(driver_id)
+    if status:
+        where += " AND p.status = ?"
+        args.append(status)
+    args.append(max(1, min(int(limit), 500)))
+    return rows(conn.execute(ONLINE_SELECT + " WHERE 1 = 1" + where + " ORDER BY p.id DESC LIMIT ?", args))
+
+
+def find_online_payment(conn, external_id: str) -> dict | None:
+    row = conn.execute(ONLINE_SELECT + " WHERE p.external_id = ?", (str(external_id),)).fetchone()
+    return dict(row) if row else None
+
+
+def open_checkout(conn, boundary_id: int, amount: float, now_iso: str) -> dict | None:
+    """A checkout still open for the same boundary and amount, so pressing Pay twice reuses it."""
+    row = conn.execute("""
+        SELECT * FROM online_payments
+        WHERE boundary_id = ? AND status = 'pending' AND amount = ? AND checkout_url IS NOT NULL
+          AND (expires_at IS NULL OR expires_at > ?)
+        ORDER BY id DESC LIMIT 1""", (boundary_id, amount, now_iso)).fetchone()
+    return dict(row) if row else None
+
+
+def create_online_payment(conn, boundary_id: int, driver_id: int, external_id: str, amount: float) -> None:
+    with conn:
+        conn.execute("INSERT INTO online_payments (boundary_id, driver_id, external_id, amount) VALUES (?, ?, ?, ?)",
+                     (boundary_id, driver_id, external_id, amount))
+
+
+def attach_invoice(conn, external_id: str, invoice_id: str, checkout_url: str, expires_at: str | None) -> None:
+    with conn:
+        conn.execute("UPDATE online_payments SET invoice_id = ?, checkout_url = ?, expires_at = ?, updated_at = datetime('now') "
+                     "WHERE external_id = ?", (invoice_id, checkout_url, expires_at, external_id))
+
+
+def set_online_status(conn, external_id: str, status: str, note: str | None = None) -> None:
+    with conn:
+        conn.execute("UPDATE online_payments SET status = ?, note = COALESCE(?, note), updated_at = datetime('now') "
+                     "WHERE external_id = ?", (status, note, external_id))
+
+
+def complete_online_payment(conn, external_id: str, paid_amount: float, channel: str | None, invoice_id: str,
+                            paid_at: str) -> dict:
+    """Mark the boundary paid once Xendit confirmed it. A second call changes nothing.
+
+    Returns {"status": ..., "receipt_no": ..., "duplicate": bool}.
+    """
+    with conn:  # one transaction
+        online = find_online_payment(conn, external_id)
+        if online is None:
+            raise NotFound("Online payment not found")
+        if online["status"] in ("paid", "review"):
+            return {"status": online["status"], "receipt_no": online["receipt_no"], "duplicate": True}
+        boundary = conn.execute("SELECT * FROM boundaries WHERE id = ?", (online["boundary_id"],)).fetchone()
+        if round(paid_amount, 2) != round(online["amount"], 2):
+            note = f"Xendit reported {paid_amount:.2f}, expected {online['amount']:.2f}"
+        elif boundary["status"] == "paid":
+            note = f"Paid online, but the boundary was already paid ({boundary['method']}, {boundary['receipt_no']})"
+        else:
+            note = None
+        if note:
+            conn.execute("UPDATE online_payments SET status = 'review', note = ?, updated_at = datetime('now') WHERE external_id = ?",
+                         (note, external_id))
+            return {"status": "review", "receipt_no": None, "duplicate": False}
+        tail = "".join(ch for ch in invoice_id if ch.isalnum())[-6:].upper()
+        receipt_no = f"BR-{paid_at[:10].replace('-', '')}-{tail}"
+        conn.execute("UPDATE boundaries SET status = 'paid', method = 'xendit', receipt_no = ?, reference = ?, paid_at = ? WHERE id = ?",
+                     (receipt_no, invoice_id, paid_at, boundary["id"]))
+        conn.execute("UPDATE online_payments SET status = 'paid', channel = ?, updated_at = datetime('now') WHERE external_id = ?",
+                     (channel, external_id))
+        return {"status": "paid", "receipt_no": receipt_no, "duplicate": False}

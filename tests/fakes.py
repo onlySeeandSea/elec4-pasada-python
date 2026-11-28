@@ -32,3 +32,56 @@ class FakeSession:
 
 def offline():
     return FakeSession(error=requests.ConnectionError("no internet in tests"))
+
+
+class FakeXenditSession:
+    """Stands in for requests when testing XenditClient: records calls, returns canned responses."""
+
+    def __init__(self, post_response=None, get_response=None, error=None):
+        self.post_response = post_response
+        self.get_response = get_response
+        self.error = error
+        self.calls = []
+
+    def post(self, url, json=None, auth=None, timeout=None):
+        self.calls.append({"method": "POST", "url": url, "json": json, "auth": auth, "timeout": timeout})
+        if self.error:
+            raise self.error
+        return self.post_response
+
+    def get(self, url, auth=None, timeout=None, params=None):
+        self.calls.append({"method": "GET", "url": url, "auth": auth, "timeout": timeout})
+        if self.error:
+            raise self.error
+        return self.get_response
+
+
+class FakeXendit:
+    """Stands in for XenditClient in app tests: invoices live in memory and a test can mark one paid."""
+
+    enabled = True
+    mode = "test"
+    disabled_reason = None
+
+    def __init__(self):
+        self.invoices = {}
+        self.created = []
+
+    def create_invoice(self, external_id, amount, description, payer_email, success_url, failure_url, duration_seconds=86400):
+        invoice_id = f"inv_test_{len(self.invoices) + 1:04d}"
+        self.invoices[invoice_id] = {"id": invoice_id, "external_id": external_id, "status": "PENDING", "amount": amount,
+                                     "paid_amount": 0.0, "channel": None, "paid_at": None}
+        self.created.append({"external_id": external_id, "amount": amount, "success_url": success_url, "failure_url": failure_url})
+        return {"id": invoice_id, "invoice_url": f"https://checkout-staging.xendit.co/web/{invoice_id}", "status": "PENDING",
+                "expires_at": "2099-01-01T00:00:00Z"}
+
+    def get_invoice(self, invoice_id):
+        return dict(self.invoices[invoice_id])
+
+    def pay(self, invoice_id, amount=None):
+        inv = self.invoices[invoice_id]
+        inv.update(status="PAID", paid_amount=amount if amount is not None else inv["amount"], channel="GCASH",
+                   paid_at="2026-12-01T10:00:00Z")
+
+    def expire(self, invoice_id):
+        self.invoices[invoice_id]["status"] = "EXPIRED"

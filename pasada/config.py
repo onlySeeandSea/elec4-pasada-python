@@ -27,6 +27,10 @@ class Config:
     LONGITUDE = float(os.environ.get("LONGITUDE", "120.333"))
     TIME_ZONE = "Asia/Manila"
     HTTP_TIMEOUT = float(os.environ.get("HTTP_TIMEOUT", "5"))
+    # Online boundary payment through Xendit, TEST MODE ONLY. Blank key = feature off.
+    XENDIT_SECRET_KEY = os.environ.get("XENDIT_SECRET_KEY", "").strip()
+    XENDIT_WEBHOOK_TOKEN = os.environ.get("XENDIT_WEBHOOK_TOKEN", "").strip()   # optional
+    XENDIT_API_URL = os.environ.get("XENDIT_API_URL", "https://api.xendit.co")
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     TESTING = False

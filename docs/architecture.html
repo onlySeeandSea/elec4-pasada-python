@@ -94,6 +94,7 @@ section { display: grid; gap: 16px; }
 .arrow::after { content: "\27F6"; font-size: 1.2rem; color: var(--leaf); display: block; }
 
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.card.wide { grid-column: 1 / -1; }
 .card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 16px; display: grid; gap: 12px; align-content: start; min-width: 0; }
 ol.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: s; }
 ol.steps li { counter-increment: s; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; }
@@ -108,6 +109,7 @@ footer { font-size: .8rem; color: var(--ink-2); }
   .layer, .connector { grid-template-columns: 1fr; }
   .connector div:first-child { display: none; }
   .two { grid-template-columns: 1fr; }
+  .card.wide { grid-column: auto; }
 }
 </style>
 </head>
@@ -119,7 +121,7 @@ footer { font-size: .8rem; color: var(--ink-2); }
       <button class="theme" type="button" id="theme">Switch to dark mode</button>
     </div>
     <h1>Pasada System Architecture</h1>
-    <p>Pasada keeps trip logs and fares for a jeepney cooperative in Pangasinan. Drivers log trips, operators watch their own units, and the office imports the CSV logs uploaded from drivers' phones through a seven-stage data pipeline, then checks which trips collected less than the expected fare. It is a Python Flask app with SQLite, Jinja pages and inline SVG charts. Open-Meteo supplies rainfall and Nager.Date supplies Philippine holidays.</p>
+    <p>Pasada keeps trip logs and fares for a jeepney cooperative in Pangasinan. Drivers log trips, operators watch their own units, and the office imports the CSV logs uploaded from drivers' phones through a seven-stage data pipeline, then checks which trips collected less than the expected fare. It is a Python Flask app with SQLite, Jinja pages and inline SVG charts. Open-Meteo supplies rainfall and Nager.Date supplies Philippine holidays. Drivers can pay the day's boundary online through Xendit in test mode.</p>
     <div class="statuses" aria-label="Status legend">
       <span class="pill"><span class="dot s-live"></span><b>Live</b> built and running</span>
       <span class="pill"><span class="dot s-inactive"></span><b>Inactive</b> set up, not switched on</span>
@@ -142,7 +144,7 @@ footer { font-size: .8rem; color: var(--ink-2); }
         <div class="layer-body">
           <div class="chip c-user"><strong><span class="dot s-live"></span>Admin (cooperative office)</strong><span>20 sample accounts</span></div>
           <div class="chip c-user"><strong><span class="dot s-live"></span>Operator (jeepney owner)</strong><span>20 sample accounts · 2 units each</span></div>
-          <div class="chip c-user"><strong><span class="dot s-live"></span>Driver</strong><span>40 sample accounts · self sign-up</span></div>
+          <div class="chip c-user"><strong><span class="dot s-live"></span>Driver</strong><span>40 sample accounts · self sign-up · pays boundary online</span></div>
         </div>
       </div>
       <div class="connector"><div></div><div>HTTPS · HTML pages and forms · JSON over /api · session cookie</div></div>
@@ -161,7 +163,8 @@ footer { font-size: .8rem; color: var(--ink-2); }
         <div class="layer-body">
           <div class="chip c-front"><strong><span class="dot s-live"></span>Log in / sign up</strong><span>templates/login.html</span></div>
           <div class="chip c-front"><strong><span class="dot s-live"></span>Dashboard and charts</strong><span>dashboard.html · inline SVG · static/js/charts.js</span></div>
-          <div class="chip c-front"><strong><span class="dot s-live"></span>Driver page</strong><span>driver.html · log a trip</span></div>
+          <div class="chip c-front"><strong><span class="dot s-live"></span>Driver page</strong><span>driver.html · log a trip · boundary to pay</span></div>
+          <div class="chip c-front"><strong><span class="dot s-live"></span>Boundary page</strong><span>boundaries.html · Pay boundary online · Check payment</span></div>
           <div class="chip c-front"><strong><span class="dot s-live"></span>Trips, routes, jeepneys, accounts</strong><span>trips.html · routes.html · jeepneys.html · accounts.html</span></div>
           <div class="chip c-front"><strong><span class="dot s-live"></span>Fare table</strong><span>fares.html · public</span></div>
           <div class="chip c-front"><strong><span class="dot s-live"></span>Pipeline page</strong><span>pipeline.html · Mermaid</span></div>
@@ -173,10 +176,11 @@ footer { font-size: .8rem; color: var(--ink-2); }
         <div class="layer-body">
           <div class="chip c-back"><strong><span class="dot s-live"></span>App factory</strong><span>pasada/__init__.py · create_app()</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>Pages blueprint</strong><span>pasada/views.py</span></div>
-          <div class="chip c-back"><strong><span class="dot s-live"></span>REST API blueprint</strong><span>pasada/api.py · 19 endpoints</span></div>
+          <div class="chip c-back"><strong><span class="dot s-live"></span>REST API blueprint</strong><span>pasada/api.py · 24 endpoints</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>Login and role decorators</strong><span>pasada/auth.py</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>Rules</strong><span>fares.py · validation.py</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>External API clients</strong><span>services/external.py · WeatherService · HolidayService</span></div>
+          <div class="chip c-back"><strong><span class="dot s-live"></span>Boundary payments</strong><span>boundary_payments.py · services/payments.py · XenditClient</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>All SQL</strong><span>repository.py</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>Data pipeline</strong><span>pipeline/base.py · stages.py · runner.py</span></div>
         </div>
@@ -189,19 +193,22 @@ footer { font-size: .8rem; color: var(--ink-2); }
           <div class="chip c-data"><strong><span class="dot s-live"></span>routes</strong><span>22 rows</span></div>
           <div class="chip c-data"><strong><span class="dot s-live"></span>jeepneys</strong><span>40 rows</span></div>
           <div class="chip c-data"><strong><span class="dot s-live"></span>trips</strong><span>about 900 rows</span></div>
+          <div class="chip c-data"><strong><span class="dot s-live"></span>boundaries</strong><span>about 370 rows · one per jeepney per day · BR- receipts</span></div>
+          <div class="chip c-data"><strong><span class="dot s-live"></span>online_payments</strong><span>one row per Xendit checkout</span></div>
           <div class="chip c-data"><strong><span class="dot s-live"></span>pipeline_runs</strong><span>one row per run</span></div>
           <div class="chip c-data"><strong><span class="dot s-live"></span>data/raw/</strong><span>CSV trip logs by month and week</span></div>
           <div class="chip c-data"><strong><span class="dot s-live"></span>data/rejects/</strong><span>run-N-rejects.csv</span></div>
         </div>
       </div>
-      <div class="connector"><div></div><div>requests.Session().get with a timeout · cached · fallback on failure</div></div>
+      <div class="connector"><div></div><div>requests with a timeout · weather and holidays cached with a fallback · Xendit with the secret key from the environment</div></div>
       <div class="layer">
         <div class="layer-label"><h3>External APIs and payments</h3></div>
         <div class="layer-body">
           <div class="chip c-ext"><strong><span class="dot s-live"></span>Open-Meteo rainfall</strong><span>api.open-meteo.com/v1/forecast · Dagupan</span></div>
           <div class="chip c-ext"><strong><span class="dot s-live"></span>Nager.Date holidays</strong><span>date.nager.at/api/v3/PublicHolidays/{year}/PH</span></div>
           <div class="chip c-ext"><strong><span class="dot s-sim"></span>Phone uploads</strong><span>sample CSV files written by the seed script</span></div>
-          <div class="chip c-plan"><strong><span class="dot s-planned"></span>Online boundary payment</strong><span>PayMongo or Xendit test mode · not built</span></div>
+          <div class="chip c-ext"><strong><span class="dot s-live"></span>Xendit Invoices (test mode)</strong><span>api.xendit.co/v2/invoices · GCash, Maya, QR Ph, cards · no real money</span></div>
+          <div class="chip c-ext"><strong><span class="dot s-inactive"></span>Xendit webhook</strong><span>/api/webhooks/xendit · optional · Pasada confirms on return</span></div>
         </div>
       </div>
     </div>
@@ -276,16 +283,27 @@ footer { font-size: .8rem; color: var(--ink-2); }
           <li><p>The page redraws the diagram with the new counts. Running it again stores nothing new.</p></li>
         </ol>
       </div>
+      <div class="card wide">
+        <h3>A driver pays the boundary online</h3>
+        <ol class="steps">
+          <li><p>The driver presses <b>Pay boundary online</b> on a day. <code>@roles_required("driver")</code> checks that the boundary is theirs and still unpaid.</p></li>
+          <li><p><code>boundary_payments.start_checkout()</code> takes the amount from the database and asks Xendit for a test invoice (<code>POST /v2/invoices</code>); an open checkout for the same day is reused.</p></li>
+          <li><p>The driver pays on Xendit's checkout page with GCash, Maya, QR Ph or a test card, then comes back to <code>/boundaries/return</code>.</p></li>
+          <li><p>Pasada asks Xendit for the invoice (<code>GET /v2/invoices/&lt;id&gt;</code>) instead of trusting the browser. When it is <code>PAID</code> and the amount matches, the boundary is marked paid with a <code>BR-</code> receipt.</p></li>
+          <li><p>A wrong amount or a second payment for the same day goes to <b>Online payments to check</b> for the admin and the operator.</p></li>
+          <li><p>If the driver closed the tab, <b>Check payment</b> asks Xendit again. On the free plan a restart clears the database, so make the demo payment after the last restart.</p></li>
+        </ol>
+      </div>
     </div>
   </section>
 
   <section id="notbuilt">
     <div class="sec-head"><h2>Not built yet</h2></div>
     <div class="note">
-      <span>These are marked Planned or Simulated above:</span>
+      <span>These are marked Inactive or Simulated above, or are not on the diagram:</span>
       <ul>
-        <li>Online boundary payment through PayMongo or Xendit in test mode.</li>
-        <li>Real uploads from drivers' phones; the sample CSV files stand in for them.</li>
+                <li>Real uploads from drivers' phones; the sample CSV files stand in for them.</li>
+        <li>Live (real money) payments and payouts to operators: Xendit runs in test mode only. The optional webhook is not pointed at Pasada, because Xendit allows one invoice webhook per account.</li>
         <li>Automatic deploys on every push: Render deploys a public repository URL only when you press Manual Deploy; connecting the GitHub account turns on auto-deploy.</li>
         <li>A hosted database, so data survives restarts on the free plan.</li>
         <li>Password reset and SMS alerts for short collections.</li>

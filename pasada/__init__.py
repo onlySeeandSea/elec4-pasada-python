@@ -10,9 +10,12 @@ from .config import Config
 from .db import close_db, connect
 
 
-def create_app(overrides: dict | None = None, weather=None, holidays=None) -> Flask:
+def create_app(overrides: dict | None = None, weather=None, holidays=None, payments=None) -> Flask:
     """Application factory. Tests pass overrides and fake API services."""
+    from werkzeug.middleware.proxy_fix import ProxyFix
+
     from .services.external import HolidayService, WeatherService
+    from .services.payments import XenditClient
 
     app = Flask(__name__)
     app.config.from_object(Config)
@@ -24,6 +27,10 @@ def create_app(overrides: dict | None = None, weather=None, holidays=None) -> Fl
     app.extensions["weather"] = weather or WeatherService(
         app.config["WEATHER_API_URL"], app.config["LATITUDE"], app.config["LONGITUDE"], timeout=app.config["HTTP_TIMEOUT"])
     app.extensions["holidays"] = holidays or HolidayService(app.config["HOLIDAY_API_URL"], timeout=app.config["HTTP_TIMEOUT"])
+
+    app.extensions["payments"] = payments or XenditClient(app.config["XENDIT_SECRET_KEY"], app.config["XENDIT_API_URL"])
+    # Render sits in front of the app: trust its X-Forwarded-Proto/Host so return links use https.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
     app.teardown_appcontext(close_db)
 

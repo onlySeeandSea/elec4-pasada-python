@@ -15,12 +15,13 @@ from pasada.db import connect
 from pasada.seed import DEMO_PASSWORD, seed
 from pasada.services.external import HolidayService, WeatherService
 
-from .fakes import FakeResponse, FakeSession
+from .fakes import FakeResponse, FakeSession, FakeXendit
 
 TODAY = date.today()
 
 
 _shared = {}
+WEBHOOK_TOKEN = "test-callback-token"
 
 
 def setUpModule():
@@ -32,11 +33,13 @@ def setUpModule():
     weather = WeatherService("https://w.test", 0, 0, session=FakeSession(FakeResponse(200, {
         "daily": {"time": sorted(days), "precipitation_sum": [1.0, 25.0, 0.0]}})))
     holidays = HolidayService("https://h.test", session=FakeSession(FakeResponse(200, [{"date": f"{TODAY.year}-12-25", "localName": "Pasko"}])))
+    xendit = FakeXendit()
     app = create_app({
         "TESTING": True, "SECRET_KEY": "test", "DATABASE": ":memory:", "DB_CONNECTION": conn,
         "RAW_DIR": str(tmp / "raw"), "REJECTS_DIR": str(tmp / "rejects"), "AUTO_SEED": False,
-    }, weather=weather, holidays=holidays)
-    _shared.update(tmp=tmp, conn=conn, seeded=seeded, app=app)
+        "XENDIT_WEBHOOK_TOKEN": WEBHOOK_TOKEN,
+    }, weather=weather, holidays=holidays, payments=xendit)
+    _shared.update(tmp=tmp, conn=conn, seeded=seeded, app=app, xendit=xendit)
 
 
 def tearDownModule():
@@ -229,3 +232,107 @@ class PublicEndpointTest(AppTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BoundaryPaymentTest(AppTestCase):
+    """Paying the daily boundary online with a fake Xendit (no network)."""
+
+    def setUp(self):
+        self.xendit = _shared["xendit"]
+
+    def unpaid_for(self, client):
+        rows = client.get("/api/boundaries?status=unpaid").get_json()["boundaries"]
+        self.assertTrue(rows, "sample data should leave a few unpaid days")
+        return rows[0]
+
+    def last_invoice_id(self):
+        return list(self.xendit.invoices)[-1]
+
+    def test_sample_data_has_paid_and_unpaid_boundaries(self):
+        self.assertGreaterEqual(self.seeded["boundaries"], 20)
+        counts = dict(self.conn.execute("SELECT status, COUNT(*) FROM boundaries GROUP BY status").fetchall())
+        self.assertGreaterEqual(counts["paid"], 20)
+        self.assertGreaterEqual(counts["unpaid"], 20)
+
+    def test_driver_pays_online_and_gets_a_receipt_once(self):
+        driver = self.client_for("driver11@pasada.test")
+        boundary = self.unpaid_for(driver)
+        page = driver.post(f"/boundaries/{boundary['id']}/pay")
+        self.assertEqual(page.status_code, 302)
+        self.assertTrue(page.headers["Location"].startswith("https://checkout-staging.xendit.co/web/"))
+        sent = self.xendit.created[-1]
+        self.assertEqual(sent["amount"], boundary["amount"])
+        self.assertIn("/boundaries/return?ref=PS-", sent["success_url"])
+        # Pressing Pay again reuses the open checkout instead of creating a second invoice.
+        self.assertEqual(driver.post(f"/boundaries/{boundary['id']}/pay").headers["Location"], page.headers["Location"])
+        ref = sent["external_id"]
+
+        # Back from Xendit before paying: nothing is recorded.
+        driver.get(f"/boundaries/return?ref={ref}")
+        self.assertEqual(self.conn.execute("SELECT status FROM boundaries WHERE id = ?", (boundary["id"],)).fetchone()[0], "unpaid")
+
+        self.xendit.pay(self.last_invoice_id())
+        back = driver.get(f"/boundaries/return?ref={ref}", follow_redirects=True)
+        self.assertIn("Boundary paid. Receipt BR-", back.get_data(as_text=True))
+        row = self.conn.execute("SELECT status, method, receipt_no, reference FROM boundaries WHERE id = ?", (boundary["id"],)).fetchone()
+        self.assertEqual((row["status"], row["method"]), ("paid", "xendit"))
+        self.assertEqual(row["reference"], self.last_invoice_id())
+        again = driver.post("/api/boundaries/confirm", json={"external_id": ref}).get_json()
+        self.assertTrue(again["duplicate"])
+        self.assertEqual(driver.post(f"/api/boundaries/{boundary['id']}/pay-online").status_code, 409)
+
+    def test_only_the_driver_can_pay_their_own_boundary(self):
+        owner = self.client_for("driver12@pasada.test")
+        boundary = self.unpaid_for(owner)
+        other = self.client_for("driver13@pasada.test")
+        self.assertEqual(other.post(f"/api/boundaries/{boundary['id']}/pay-online").status_code, 403)
+        operator = self.client_for("operator01@pasada.test")
+        self.assertEqual(operator.post(f"/api/boundaries/{boundary['id']}/pay-online").status_code, 403)
+        self.assertEqual(owner.post("/api/boundaries/999999/pay-online").status_code, 404)
+
+    def test_webhook_needs_the_token_and_confirms_with_xendit(self):
+        driver = self.client_for("driver14@pasada.test")
+        boundary = self.unpaid_for(driver)
+        started = driver.post(f"/api/boundaries/{boundary['id']}/pay-online").get_json()
+        invoice_id = self.last_invoice_id()
+        client = self.app.test_client()
+        body = {"id": invoice_id, "external_id": started["external_id"], "status": "PAID"}
+        self.assertEqual(client.post("/api/webhooks/xendit", json=body).status_code, 401)
+        self.assertEqual(client.post("/api/webhooks/xendit", json=body, headers={"x-callback-token": "wrong"}).status_code, 401)
+        ok = {"x-callback-token": WEBHOOK_TOKEN}
+        # Xendit has not confirmed yet, so the callback body alone changes nothing.
+        self.assertEqual(client.post("/api/webhooks/xendit", json=body, headers=ok).get_json()["status"], "pending")
+        self.xendit.pay(invoice_id)
+        self.assertEqual(client.post("/api/webhooks/xendit", json=body, headers=ok).get_json()["status"], "paid")
+        self.assertTrue(client.post("/api/webhooks/xendit", json=body, headers=ok).get_json()["duplicate"])
+        sample = client.post("/api/webhooks/xendit", json={"id": "inv_sample", "external_id": "invoice_123"}, headers=ok)
+        self.assertEqual(sample.get_json()["ignored"], "unknown external_id")
+
+    def test_wrong_amount_is_flagged_for_the_office(self):
+        driver = self.client_for("driver15@pasada.test")
+        boundary = self.unpaid_for(driver)
+        started = driver.post(f"/api/boundaries/{boundary['id']}/pay-online").get_json()
+        self.xendit.pay(self.last_invoice_id(), amount=boundary["amount"] - 100)
+        self.assertEqual(driver.post("/api/boundaries/confirm", json={"external_id": started["external_id"]}).get_json()["status"], "review")
+        self.assertEqual(self.conn.execute("SELECT status FROM boundaries WHERE id = ?", (boundary["id"],)).fetchone()[0], "unpaid")
+        page = self.client_for("admin01@pasada.test").get("/boundaries").get_data(as_text=True)
+        self.assertIn("Online payments to check", page)
+
+    def test_expired_checkout_is_marked_expired(self):
+        driver = self.client_for("driver16@pasada.test")
+        boundary = self.unpaid_for(driver)
+        started = driver.post(f"/api/boundaries/{boundary['id']}/pay-online").get_json()
+        self.xendit.expire(self.last_invoice_id())
+        self.assertEqual(driver.post("/api/boundaries/confirm", json={"external_id": started["external_id"]}).get_json()["status"], "expired")
+
+    def test_operators_see_only_their_units_and_pages_render(self):
+        operator = self.client_for("operator02@pasada.test")
+        data = operator.get("/api/boundaries").get_json()
+        own = {r[0] for r in self.conn.execute(
+            "SELECT j.plate_no FROM jeepneys j JOIN users u ON u.id = j.operator_id WHERE u.email = 'operator02@pasada.test'")}
+        self.assertTrue(data["boundaries"])
+        self.assertTrue(all(b["plate_no"] in own for b in data["boundaries"]))
+        self.assertEqual(operator.get("/boundaries").status_code, 200)
+        driver_page = self.client_for("driver17@pasada.test").get("/dashboard").get_data(as_text=True)
+        self.assertIn("Boundary to pay", driver_page)
+        self.assertIn("Test mode", driver_page)

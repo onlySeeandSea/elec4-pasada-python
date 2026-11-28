@@ -17,6 +17,7 @@
     <nav aria-label="Main">
       <a href="{{ url_for('views.dashboard') }}" {% if here == 'views.dashboard' %}aria-current="page"{% endif %}>{{ 'My jeepney' if g.user.role == 'driver' else 'Dashboard' }}</a>
       <a href="{{ url_for('views.trips') }}" {% if here == 'views.trips' %}aria-current="page"{% endif %}>Trips</a>
+      <a href="{{ url_for('views.boundaries') }}" {% if here == 'views.boundaries' %}aria-current="page"{% endif %}>Boundary</a>
       {% if g.user.role in ('admin', 'operator') %}<a href="{{ url_for('views.jeepneys') }}" {% if here == 'views.jeepneys' %}aria-current="page"{% endif %}>Jeepneys</a>{% endif %}
       <a href="{{ url_for('views.routes') }}" {% if here == 'views.routes' %}aria-current="page"{% endif %}>Routes</a>
       <a href="{{ url_for('views.fare_table') }}" {% if here == 'views.fare_table' %}aria-current="page"{% endif %}>Fares</a>

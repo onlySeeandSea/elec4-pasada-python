@@ -4,14 +4,15 @@ from __future__ import annotations
 import json
 from datetime import date
 
-from flask import Blueprint, current_app, flash, g, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
 from werkzeug.security import check_password_hash
 
-from . import fares, repository as repo
+from . import boundary_payments, fares, repository as repo
 from .config import ROOT
 from .auth import login_required, roles_required, sign_in, sign_out
 from .db import get_db
 from .pipeline import run_pipeline
+from .services.payments import PaymentError
 from .pipeline.stages import AcquireStage, CleanStage, DeduplicateStage, EnrichStage, ReportStage, StoreStage, ValidateStage
 from .validation import ROLES, ValidationError, validate_route, validate_trip, validate_user
 
@@ -74,7 +75,8 @@ def dashboard():
         jeep = repo.jeepney_for_driver(db, g.user["id"])
         trips = repo.list_trips(db, g.user, limit=15)
         return render_template("driver.html", jeep=jeep, trips=trips, today=date.today().isoformat(), form={}, errors={},
-                               fare=(fares.regular_fare(jeep["distance_km"]), fares.discounted_fare(jeep["distance_km"])) if jeep else None)
+                               fare=(fares.regular_fare(jeep["distance_km"]), fares.discounted_fare(jeep["distance_km"])) if jeep else None,
+                               **_driver_boundaries(db))
     days = int(request.args.get("days", 14))
     stats = repo.dashboard_stats(db, g.user, max(7, min(days, 60)))
     return render_template("dashboard.html", stats=stats, days=stats["days"])
@@ -99,7 +101,79 @@ def log_trip():
     jeep = repo.jeepney_for_driver(db, g.user["id"])
     return render_template("driver.html", jeep=jeep, trips=repo.list_trips(db, g.user, limit=15), today=date.today().isoformat(),
                            form=form, errors=errors,
-                           fare=(fares.regular_fare(jeep["distance_km"]), fares.discounted_fare(jeep["distance_km"])) if jeep else None), 400
+                           fare=(fares.regular_fare(jeep["distance_km"]), fares.discounted_fare(jeep["distance_km"])) if jeep else None,
+                           **_driver_boundaries(db)), 400
+
+
+def _driver_boundaries(db) -> dict:
+    unpaid = repo.list_boundaries(db, g.user, status="unpaid", limit=10)
+    return {"unpaid_boundaries": unpaid, "payments_on": current_app.extensions["payments"].enabled}
+
+
+# ---------- boundaries (online payment with Xendit, test mode) ----------
+
+@views.get("/boundaries")
+@login_required
+def boundaries():
+    db = get_db()
+    status = request.args.get("status") or None
+    payments = current_app.extensions["payments"]
+    return render_template("boundaries.html", boundaries=repo.list_boundaries(db, g.user, status=status, limit=300),
+                           totals=repo.boundary_totals(db, g.user), status=status, payments=payments,
+                           online=repo.list_online_payments(db, driver_id=g.user["id"] if g.user["role"] == "driver" else None,
+                                                            status="review" if g.user["role"] != "driver" else None, limit=20))
+
+
+@views.post("/boundaries/<int:boundary_id>/pay")
+@roles_required("driver")
+def pay_boundary(boundary_id: int):
+    try:
+        checkout = boundary_payments.start_checkout(get_db(), current_app.extensions["payments"], g.user, boundary_id,
+                                                     url_for("views.boundary_return", _external=True))
+    except repo.NotFound:
+        flash("That boundary does not exist.", "error")
+        return redirect(url_for("views.boundaries"))
+    except (boundary_payments.CheckoutRefused, PaymentError) as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("views.boundaries"))
+    return redirect(checkout["checkout_url"])
+
+
+def _confirm_and_flash(ref: str, cancelled: bool = False):
+    online = repo.find_online_payment(get_db(), ref)
+    if online is None or online["driver_id"] != g.user["id"]:
+        flash("That payment was not found.", "error")
+        return
+    try:
+        result = boundary_payments.confirm(get_db(), current_app.extensions["payments"], ref)
+    except (PaymentError, boundary_payments.CheckoutRefused) as exc:
+        flash(f"Could not check the payment with Xendit: {exc}", "error")
+        return
+    if result["status"] == "paid":
+        flash(f"Boundary paid. Receipt {result['receipt_no']}.", "ok")
+    elif result["status"] == "review":
+        flash("Xendit received a payment that does not match this boundary. The cooperative office will check it.", "warn")
+    elif result["status"] == "expired":
+        flash("That checkout expired. Press Pay boundary online to start a new one.", "warn")
+    elif cancelled:
+        flash("The online payment was cancelled or did not go through. Nothing was charged.", "warn")
+    else:
+        flash("Xendit has not confirmed the payment yet. Press Check payment in a moment.", "warn")
+
+
+@views.get("/boundaries/return")
+@roles_required("driver")
+def boundary_return():
+    ref = request.args.get("ref", "")
+    _confirm_and_flash(ref, cancelled=request.args.get("cancelled") == "1")
+    return redirect(url_for("views.boundaries"))
+
+
+@views.post("/boundaries/check/<ref>")
+@roles_required("driver")
+def check_boundary_payment(ref: str):
+    _confirm_and_flash(ref)
+    return redirect(url_for("views.boundaries"))
 
 
 # ---------- trips ----------
@@ -225,7 +299,7 @@ def pipeline():
 @views.get("/architecture")
 def architecture():
     # The same standalone page that is kept in the repository as docs/architecture.html.
-    return send_file(ROOT / "docs" / "architecture.html", mimetype="text/html")
+    return current_app.response_class((ROOT / "docs" / "architecture.html").read_text(encoding="utf-8"), mimetype="text/html")
 
 
 @views.get("/compare")

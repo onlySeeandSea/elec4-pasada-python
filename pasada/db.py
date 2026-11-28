@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS jeepneys (
     capacity    INTEGER NOT NULL CHECK (capacity BETWEEN 8 AND 40),
     operator_id INTEGER NOT NULL REFERENCES users(id),
     driver_id   INTEGER UNIQUE REFERENCES users(id),
-    route_id    INTEGER NOT NULL REFERENCES routes(id)
+    route_id    INTEGER NOT NULL REFERENCES routes(id),
+    boundary_rate REAL NOT NULL DEFAULT 1000 CHECK (boundary_rate > 0)  -- what the driver pays the operator per working day
 );
 
 CREATE TABLE IF NOT EXISTS trips (
@@ -55,6 +56,39 @@ CREATE TABLE IF NOT EXISTS trips (
     source_file     TEXT,
     created_at      TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (jeepney_id, trip_date, departure_time)
+);
+
+-- One boundary per jeepney per day it ran: what the driver owes the operator for that day.
+CREATE TABLE IF NOT EXISTS boundaries (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    jeepney_id  INTEGER NOT NULL REFERENCES jeepneys(id),
+    driver_id   INTEGER NOT NULL REFERENCES users(id),
+    operator_id INTEGER NOT NULL REFERENCES users(id),
+    work_date   TEXT NOT NULL,
+    amount      REAL NOT NULL CHECK (amount > 0),
+    status      TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid', 'paid')),
+    method      TEXT CHECK (method IN ('cash', 'xendit')),
+    receipt_no  TEXT UNIQUE,
+    reference   TEXT,                 -- Xendit invoice ID for online payments
+    paid_at     TEXT,
+    UNIQUE (jeepney_id, work_date)
+);
+
+-- One row per Xendit checkout a driver starts (TEST MODE ONLY).
+CREATE TABLE IF NOT EXISTS online_payments (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    boundary_id  INTEGER NOT NULL REFERENCES boundaries(id),
+    driver_id    INTEGER NOT NULL REFERENCES users(id),
+    external_id  TEXT NOT NULL UNIQUE,
+    invoice_id   TEXT UNIQUE,
+    amount       REAL NOT NULL CHECK (amount > 0),
+    status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'expired', 'review')),
+    checkout_url TEXT,
+    channel      TEXT,
+    note         TEXT,
+    expires_at   TEXT,
+    created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS pipeline_runs (
@@ -82,7 +116,16 @@ def connect(path: str) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    _upgrade(conn)
     return conn
+
+
+def _upgrade(conn: sqlite3.Connection) -> None:
+    """Add columns that older local databases do not have yet (CREATE TABLE IF NOT EXISTS skips them)."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(jeepneys)")}
+    if "boundary_rate" not in columns:
+        conn.execute("ALTER TABLE jeepneys ADD COLUMN boundary_rate REAL NOT NULL DEFAULT 1000")
+        conn.commit()
 
 
 def get_db() -> sqlite3.Connection:

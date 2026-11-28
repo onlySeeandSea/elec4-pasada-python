@@ -104,9 +104,10 @@ def seed(conn, raw_dir: str | Path | None = None, today: date | None = None, pas
             route_index = i % 21
             driver = ids["driver"][i] if i < 36 else None
             capacity = rng.choice([16, 18, 20, 22, 24])
+            boundary_rate = capacity * 50 + 100  # 16 seats: P900 a day ... 24 seats: P1,300 a day
             cur = conn.execute(
-                "INSERT INTO jeepneys (plate_no, body_name, capacity, operator_id, driver_id, route_id) VALUES (?, ?, ?, ?, ?, ?)",
-                (_plate(rng, plates), BODY_NAMES[i % len(BODY_NAMES)], capacity, ids["operator"][i // 2], driver, route_ids[route_index]))
+                "INSERT INTO jeepneys (plate_no, body_name, capacity, operator_id, driver_id, route_id, boundary_rate) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (_plate(rng, plates), BODY_NAMES[i % len(BODY_NAMES)], capacity, ids["operator"][i // 2], driver, route_ids[route_index], boundary_rate))
             jeepneys.append({"id": cur.lastrowid, "plate": conn.execute("SELECT plate_no FROM jeepneys WHERE id = ?", (cur.lastrowid,)).fetchone()[0], "driver": driver, "route_id": route_ids[route_index],
                              "km": ROUTES[route_index][3], "code": ROUTES[route_index][0], "capacity": capacity})
 
@@ -128,9 +129,19 @@ def seed(conn, raw_dir: str | Path | None = None, today: date | None = None, pas
                          expected, round(rng.uniform(12, 40), 1) if day in rainy_days else round(rng.uniform(0, 2), 1)))
                     trips += 1
 
+        # Boundaries: one per jeepney per working day. Days up to a week ago were paid in cash at the
+        # terminal; the last few days are still unpaid, so drivers have something to pay online.
+        from .repository import sync_boundaries
+        sync_boundaries(conn)
+        cutoff = (today - timedelta(days=6)).isoformat()
+        for row in conn.execute("SELECT id, work_date FROM boundaries WHERE work_date <= ?", (cutoff,)).fetchall():
+            conn.execute("UPDATE boundaries SET status = 'paid', method = 'cash', receipt_no = ?, paid_at = ? WHERE id = ?",
+                         (f"BR-{row['work_date'].replace('-', '')}-S{row['id']:05d}", f"{row['work_date']}T19:30:00", row["id"]))
+        boundaries = conn.execute("SELECT COUNT(*) FROM boundaries").fetchone()[0]
+
     raw_files = write_raw_logs(Path(raw_dir), jeepneys, emails, rng, today) if raw_dir else 0
     return {"admins": 20, "operators": 20, "drivers": 40, "routes": len(ROUTES), "jeepneys": len(jeepneys),
-            "trips": trips, "raw_files": raw_files}
+            "trips": trips, "boundaries": boundaries, "raw_files": raw_files}
 
 
 def _messy_plate(plate: str, rng: random.Random) -> str:
@@ -195,6 +206,6 @@ def seed_if_empty(conn, raw_dir=None) -> dict | None:
 
 def wipe(conn) -> None:
     with conn:
-        for table in ("pipeline_runs", "trips", "jeepneys", "routes", "users"):
+        for table in ("online_payments", "boundaries", "pipeline_runs", "trips", "jeepneys", "routes", "users"):
             conn.execute(f"DELETE FROM {table}")
         conn.execute("DELETE FROM sqlite_sequence")

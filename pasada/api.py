@@ -1,13 +1,14 @@
 """REST API (JSON). Uses the same session cookie as the web pages."""
 from __future__ import annotations
 
-from flask import Blueprint, current_app, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request, url_for
 from werkzeug.security import check_password_hash
 
-from . import fares, repository as repo
+from . import boundary_payments, fares, repository as repo
 from .auth import login_required, roles_required, sign_in, sign_out
 from .db import get_db
 from .pipeline import run_pipeline
+from .services.payments import PaymentError, verify_callback_token
 from .validation import ROLES, ValidationError, validate_route, validate_trip, validate_user
 
 api = Blueprint("api", __name__)
@@ -33,6 +34,16 @@ def _not_found(exc):
 @api.errorhandler(repo.Conflict)
 def _conflict(exc):
     return jsonify(error=str(exc)), 409
+
+
+@api.errorhandler(boundary_payments.CheckoutRefused)
+def _refused(exc):
+    return jsonify(error=str(exc)), exc.status
+
+
+@api.errorhandler(PaymentError)
+def _payment_error(exc):
+    return jsonify(error=str(exc)), exc.status
 
 
 @api.errorhandler(404)
@@ -202,3 +213,59 @@ def holidays(year: int):
     service = current_app.extensions["holidays"]
     data = service.holidays(year)
     return jsonify(year=year, source=service.source, holidays=data)
+
+
+# ---------- boundaries and online payment (Xendit, test mode) ----------
+
+@api.get("/boundaries")
+@login_required
+def list_boundaries():
+    db = get_db()
+    return jsonify(boundaries=repo.list_boundaries(db, g.user, status=request.args.get("status"),
+                                                   limit=request.args.get("limit", 200)),
+                   totals=repo.boundary_totals(db, g.user))
+
+
+@api.get("/payments/online/status")
+@login_required
+def online_payment_status():
+    payments = current_app.extensions["payments"]
+    return jsonify(enabled=payments.enabled, mode=payments.mode, provider="Xendit",
+                   message="Test mode: no real money moves." if payments.enabled else payments.disabled_reason)
+
+
+@api.post("/boundaries/<int:boundary_id>/pay-online")
+@roles_required("driver")
+def pay_boundary_online(boundary_id: int):
+    checkout = boundary_payments.start_checkout(get_db(), current_app.extensions["payments"], g.user, boundary_id,
+                                                url_for("views.boundary_return", _external=True))
+    return jsonify(checkout_url=checkout["checkout_url"], external_id=checkout["external_id"],
+                   amount=checkout["amount"], reused=checkout["reused"], test_mode=True), 200 if checkout["reused"] else 201
+
+
+@api.post("/boundaries/confirm")
+@roles_required("driver")
+def confirm_boundary_payment():
+    ref = str(body().get("external_id", ""))
+    online = repo.find_online_payment(get_db(), ref)
+    if online is None or online["driver_id"] != g.user["id"]:
+        raise repo.NotFound("Online payment not found")
+    return jsonify(boundary_payments.confirm(get_db(), current_app.extensions["payments"], ref))
+
+
+@api.post("/webhooks/xendit")
+def xendit_webhook():
+    """Optional: Xendit's invoice callback. Pasada also confirms when the driver returns, so this is not required."""
+    token = current_app.config.get("XENDIT_WEBHOOK_TOKEN")
+    if not token:
+        return jsonify(error="Webhook is not set up (XENDIT_WEBHOOK_TOKEN is empty)"), 503
+    if not verify_callback_token(request.headers.get("x-callback-token"), token):
+        return jsonify(error="Invalid callback token"), 401
+    data = body()
+    external_id, invoice_id = data.get("external_id"), data.get("id")
+    if not external_id or not invoice_id:
+        return jsonify(error="Callback is missing external_id or id"), 400
+    result = boundary_payments.confirm(get_db(), current_app.extensions["payments"], str(external_id), str(invoice_id))
+    if result["status"] == "unknown":
+        return jsonify(received=True, ignored="unknown external_id")
+    return jsonify(received=True, **result)

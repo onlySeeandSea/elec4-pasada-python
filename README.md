@@ -2,7 +2,7 @@
 
 Trip logs, fares and short-collection checks for a jeepney cooperative in Pangasinan. **Sample project for ELEC 4 (Python)**, built as a model of what a finished group project should include.
 
-> Case study (made up): the *Kapatiran Jeepney Transport Cooperative* runs 40 jeepneys on 21 routes out of Dagupan City. Drivers report trips on paper, so operators only learn on boundary day that a unit came up short, and nobody can say which routes lose riders when it rains. Pasada lets drivers log each trip, imports the CSV logs uploaded from their phones through a data pipeline, and shows the office what each route earns.
+> Case study (made up): the *Kapatiran Jeepney Transport Cooperative* runs 40 jeepneys on 21 routes out of Dagupan City. Drivers report trips on paper, so operators only learn on boundary day that a unit came up short, and nobody can say which routes lose riders when it rains. Pasada lets drivers log each trip, imports the CSV logs uploaded from their phones through a data pipeline, and shows the office what each route earns. Drivers can also pay the day's boundary online through Xendit (test mode).
 
 **Live demo:** https://pasada-xn51.onrender.com (Render free plan; the first visit after it sleeps takes about a minute) · **Architecture:** https://pasada-xn51.onrender.com/architecture
 
@@ -28,7 +28,7 @@ All names, plates and numbers are invented. The fare rule is a sample for the cl
 14. [Where each Python topic is used](#where-each-python-topic-is-used)
 15. [AI slop: before and after](#ai-slop-before-and-after)
 16. [Deployment](#deployment-free-tier)
-17. [Online payments (optional extension)](#online-payments-optional-extension)
+17. [Online boundary payment (Xendit, test mode)](#online-boundary-payment-xendit-test-mode)
 18. [Security notes](#security-notes)
 19. [Contributors](#contributors)
 
@@ -38,12 +38,12 @@ All names, plates and numbers are invented. The fare rule is a sample for the cl
 
 | Role | Can do |
 |---|---|
-| **Admin** (cooperative office) | Dashboard for all routes, add and suspend routes, assign drivers to jeepneys, run the data pipeline, create accounts |
-| **Operator** (jeepney owner) | Dashboard and trips for their own units only |
-| **Driver** | Sign up, see their jeepney and fare, log trips, see their own trips |
+| **Admin** (cooperative office) | Dashboard for all routes, add and suspend routes, assign drivers to jeepneys, run the data pipeline, create accounts, see every boundary and online payment |
+| **Operator** (jeepney owner) | Dashboard, trips and boundaries for their own units only |
+| **Driver** | Sign up, see their jeepney and fare, log trips, see their own trips, pay the boundary online (GCash, Maya, QR Ph or card, test mode) |
 | Everyone | Fare table and fare checker (`/fares`) |
 
-Pages: `/` (log in / sign up), `/dashboard`, `/trips`, `/jeepneys`, `/routes`, `/fares`, `/pipeline`, `/accounts`, `/architecture`, `/compare`.
+Pages: `/` (log in / sign up), `/dashboard`, `/trips`, `/boundaries`, `/jeepneys`, `/routes`, `/fares`, `/pipeline`, `/accounts`, `/architecture`, `/compare`.
 
 ## Tech stack
 
@@ -52,7 +52,8 @@ Pages: `/` (log in / sign up), `/dashboard`, `/trips`, `/jeepneys`, `/routes`, `
 | Language | Python 3.10 or newer |
 | Web framework | Flask 3 (blueprints for pages and the API, Jinja templates) |
 | Database | SQLite through the built-in `sqlite3` module |
-| HTTP client | `requests` (Open-Meteo and Nager.Date) |
+| HTTP client | `requests` (Open-Meteo, Nager.Date and Xendit) |
+| Online payment | Xendit Invoices API, **test mode** (GCash, Maya, QR Ph, cards) |
 | Settings | `python-dotenv` reads `.env` |
 | Passwords | Werkzeug `generate_password_hash` (scrypt, salted) |
 | Tests | built-in `unittest` |
@@ -136,6 +137,8 @@ The first start (or `python scripts/seed.py`) creates:
 | routes | 22 | 21 active out of Dagupan City, 1 suspended |
 | jeepneys | 40 | 36 with a driver |
 | trips | about 900 | 12 days of trips, with rain on 3 days and about 8% short collections |
+| boundaries | about 370 | one per jeepney per working day; ₱900 to ₱1,300 a day by seat count; the last 3 days are unpaid (about 90 rows), older ones were paid in cash |
+| online_payments | 0 | filled when a driver pays online |
 | raw CSV files | 6 | the last 2 days, in `data/raw/YYYY-MM/week-N/`, for the pipeline to import |
 
 **Every sample account uses the password `Pasada@2026`.** The data is the same every time, so these always work:
@@ -156,7 +159,7 @@ The login page has **Admin / Operator / Driver** buttons that sign in with these
 
 ## Live demo checklist (presentation day)
 
-1. `pip list` and `python -m unittest`: all 62 tests pass.
+1. `pip list` and `python -m unittest`: all 79 tests pass.
 2. `python app.py` (or open the deployed URL).
 3. **Old users:** log in as `admin01`, `operator01` and `driver01`; show that each sees different pages and data.
 4. **New user:** on the login page choose **New driver account** and register someone the panel names. Show the "waiting for a jeepney" page.
@@ -165,7 +168,8 @@ The login page has **Admin / Operator / Driver** buttons that sign in with these
 7. Log in as the new driver and **log a trip**. Enter a low amount and show the "more than 10% below" warning.
 8. As **admin**: open **Pipeline**, press **Run pipeline now**, explain the diagram, the 7 rows set aside and why. Press it again: 0 new trips (no duplicates).
 9. `python scripts/run_pipeline.py` then `python -m http.server 8000 --directory docs` to show the static report.
-10. Open `/architecture`.
+10. **Online boundary payment:** log in as `driver01`, press **Pay boundary online** on a day, choose GCash on Xendit's test checkout, then **Proceed to Pay**. Pasada comes back with "Boundary paid. Receipt BR-…". Log in as `operator01` and show the day as paid.
+11. Open `/architecture`.
 
 ## The data pipeline
 
@@ -234,6 +238,11 @@ JSON everywhere. Log in through `/api/auth/login`; the session cookie is then se
 | POST | `/api/pipeline/run` | admin | runs the pipeline |
 | GET | `/api/pipeline/runs` | admin | last 10 runs |
 | GET | `/api/holidays/<year>` | anyone | PH holidays |
+| GET | `/api/boundaries` | signed in | `?status=unpaid&limit=`; scoped by role, with totals |
+| GET | `/api/payments/online/status` | signed in | is Xendit set up, and in which mode |
+| POST | `/api/boundaries/<id>/pay-online` | driver | creates a Xendit test invoice; returns `checkout_url` (reuses an open one) |
+| POST | `/api/boundaries/confirm` | driver | `{external_id}`; asks Xendit for the invoice and marks the boundary paid |
+| POST | `/api/webhooks/xendit` | Xendit | optional; needs `x-callback-token` |
 
 ```powershell
 curl.exe -c cookies.txt -H "Content-Type: application/json" -d "{\"email\":\"driver01@pasada.test\",\"password\":\"Pasada@2026\"}" http://127.0.0.1:5000/api/auth/login
@@ -251,6 +260,8 @@ Both are free, need no key, and are listed on free-apis.github.io.
 
 Code: `pasada/services/external.py`. Both services take a `session` argument, so tests pass a fake one and never use the internet.
 
+Payments use a third API, Xendit (test mode, needs a key): see [Online boundary payment](#online-boundary-payment-xendit-test-mode).
+
 ## Testing (unittest)
 
 ```powershell
@@ -259,7 +270,7 @@ python -m unittest -v         # one line per test
 python -m unittest tests.test_pipeline
 ```
 
-62 tests (see `docs/test-results.txt`):
+79 tests (see `docs/test-results.txt`):
 
 | File | Covers |
 |---|---|
@@ -267,7 +278,8 @@ python -m unittest tests.test_pipeline
 | `tests/test_validation.py` | users, trips, routes, plates, phones, times |
 | `tests/test_external.py` | both APIs with fake sessions: success, caching, HTTP errors, offline |
 | `tests/test_pipeline.py` | recursion over nested folders, each stage, inheritance, a full run, running twice, offline run, failed run |
-| `tests/test_app.py` | the Flask app with the full sample data: 20+ users per role, login per role, new sign-up, roles, trips, admin actions, pipeline API, public endpoints |
+| `tests/test_payments.py` | Xendit client with a fake session: key checks, invoice create and read, errors, callback token |
+| `tests/test_app.py` | the Flask app with the full sample data: 20+ users per role, login per role, new sign-up, roles, trips, admin actions, pipeline API, public endpoints, boundary payment from checkout to receipt |
 
 ## Project structure
 
@@ -285,7 +297,9 @@ pasada/
 │  ├─ fares.py              fare rules
 │  ├─ validation.py         input checks, ValidationError
 │  ├─ seed.py               sample data
+│  ├─ boundary_payments.py  start a checkout, confirm a payment
 │  ├─ services/external.py  Open-Meteo, Nager.Date
+│  ├─ services/payments.py  Xendit client (test mode)
 │  ├─ pipeline/             base.py, stages.py, runner.py
 │  ├─ templates/            Jinja pages
 │  └─ static/               css, js, img
@@ -310,12 +324,12 @@ pasada/
 | Strings, regular expressions | `normalize_plate()`, email and phone patterns |
 | Files (csv, pathlib) | pipeline input and rejects file |
 | Recursion | `find_csv_files()` |
-| Custom exceptions | `ValidationError`, `PipelineError` → `StageFailed`, `RowRejected`, `ExternalServiceError` |
+| Custom exceptions | `ValidationError`, `PipelineError` → `StageFailed`, `RowRejected`, `ExternalServiceError`, `PaymentError`, `CheckoutRefused` |
 | Classes, inheritance, dataclasses | `PipelineStage` and 7 subclasses; `Row`, `PipelineContext` |
 | Decorators | `@login_required`, `@roles_required` |
 | Modules and packages | `pasada/`, `pasada/pipeline/`, `pasada/services/` |
 | Databases | `sqlite3` with `?` placeholders |
-| APIs | `requests` (client) and Flask (server) |
+| APIs | `requests` (client for Open-Meteo, Nager.Date, Xendit) and Flask (server) |
 | Testing | `unittest`, fakes, `test_client()` |
 | pip | `requirements.txt`, `pip list`, `pip freeze` |
 
@@ -346,13 +360,28 @@ Side by side: `/compare`. **Never deploy `ai-slop/`**; Flask only serves `pasada
 
 Free plans have no permanent disk, so the database resets to the sample data when the service restarts. That is fine for a class demo.
 
-## Online payments (optional extension)
+## Online boundary payment (Xendit, test mode)
 
-Pasada does not take payments. If your group adds boundary payments online (PayMongo, Xendit, Stripe or HitPay):
+Drivers pay the jeepney owner a fixed **boundary** each working day (₱900 to ₱1,300 in the sample, by seat count). On **Boundary** (`/boundaries`) or the driver's home page, a driver presses **Pay boundary online** and pays on Xendit's checkout with GCash, Maya, QR Ph or a card. Pasada uses **test mode only**: no real money moves.
 
-- Use **test mode / sandbox keys only** and the provider's test cards. Never real cards or real money.
-- Put keys in `.env` and never commit them.
-- Create the payment on the server, and mark it paid only after the provider's webhook confirms it.
+How it works (`pasada/boundary_payments.py`, `pasada/services/payments.py`):
+
+1. Pasada creates a Xendit invoice on the server (`POST /v2/invoices`) for the boundary amount. The amount comes from the database, never from the browser. The `external_id` looks like `PS-<boundary id>-<random>`.
+2. The driver pays on Xendit's checkout page and comes back to `/boundaries/return?ref=…`.
+3. Pasada asks Xendit for the invoice (`GET /v2/invoices/<id>`). Only when Xendit says `PAID` or `SETTLED` and the amount matches is the boundary marked paid, with a receipt `BR-YYYYMMDD-XXXXXX`. A wrong amount or a second payment goes to **Online payments to check** for the admin and operator.
+4. If the driver closes the tab, **Check payment** on `/boundaries` asks Xendit again.
+
+The webhook (`POST /api/webhooks/xendit`) is optional: Xendit allows one invoice webhook URL per account, so Pasada confirms on return instead and does not need it. If you point the webhook here, set `XENDIT_WEBHOOK_TOKEN`; the token is compared in constant time and Pasada still asks Xendit for the invoice before trusting it.
+
+Set it up:
+
+1. On dashboard.xendit.co, switch to **Test mode**. In **Settings → Developers → API keys**, create a secret key with **Money-in: Write** permission.
+2. Put it in `.env` as `XENDIT_SECRET_KEY=xnd_development_…` (locally) or in Render's **Environment** tab (deployed). Never commit it.
+3. Restart. `GET /api/payments/online/status` should say `"enabled": true, "mode": "test"`.
+
+Pasada refuses a public key (`xnd_public_…`) and a live key (`xnd_production_…`) and `GET /api/payments/online/status` says why. Without a working test key, the Pay buttons are hidden and drivers are told to pay at the terminal.
+
+On Render's free plan the database resets on every restart and after sleeping, so a payment made before a restart is gone. Make the demo payment after the last restart.
 
 ## Security notes
 
@@ -361,6 +390,7 @@ Pasada does not take payments. If your group adds boundary payments online (PayM
 - Roles are checked on the server for every page and endpoint.
 - Session cookie is HTTP-only; `SECRET_KEY` comes from the environment.
 - After login, the `next` redirect only allows paths on this site.
+- Xendit keys live only in the environment. Pasada refuses live keys, sets the amount on the server and marks a boundary paid only after Xendit confirms the invoice.
 - `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` headers on every response.
 
 ## Contributors

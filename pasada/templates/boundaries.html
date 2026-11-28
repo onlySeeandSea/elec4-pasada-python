@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Boundary{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Boundary</h1>
+    <p>{% if g.user.role == 'driver' %}What you owe your operator for each day you drove.{% elif g.user.role == 'operator' %}What your drivers owe for each day your jeepneys ran.{% else %}Every jeepney's daily boundary across the cooperative.{% endif %}</p>
+  </div>
+</div>
+
+<dl class="figures">
+  <div><dt>Still unpaid</dt><dd class="{{ 'bad' if totals.unpaid else '' }}">{{ totals.unpaid|peso }}</dd></div>
+  <div><dt>Unpaid days</dt><dd>{{ totals.unpaid_days }}</dd></div>
+  <div><dt>Paid</dt><dd>{{ totals.paid|peso }}</dd></div>
+  <div><dt>Paid online</dt><dd>{{ totals.paid_online }} {{ 'day' if totals.paid_online == 1 else 'days' }}</dd></div>
+</dl>
+
+{% if g.user.role == 'driver' %}
+  {% if payments.enabled %}
+  <p class="test-mode"><strong>Test mode.</strong> Online payment uses Xendit's test environment: no real money moves. Never enter a real card number.</p>
+  {% else %}
+  <p class="muted">Online payment is not switched on. Pay your operator at the terminal.</p>
+  {% endif %}
+{% endif %}
+
+<section class="panel">
+  <form class="toolbar" method="get">
+    <label>Show <select name="status">
+      {% for v, l in [('', 'All days'), ('unpaid', 'Unpaid'), ('paid', 'Paid')] %}<option value="{{ v }}" {% if (status or '') == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select></label>
+    <button class="quiet" type="submit">Show</button>
+  </form>
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>Day</th><th>Jeepney</th>{% if g.user.role != 'driver' %}<th>Driver</th>{% endif %}{% if g.user.role == 'admin' %}<th>Operator</th>{% endif %}
+      <th class="num">Boundary</th><th>Status</th><th>Receipt</th>{% if g.user.role == 'driver' and payments.enabled %}<th></th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for b in boundaries %}
+      <tr>
+        <td>{{ b.work_date|nice_date }}</td>
+        <td><span class="plate">{{ b.plate_no }}</span></td>
+        {% if g.user.role != 'driver' %}<td>{{ b.driver_name }}</td>{% endif %}
+        {% if g.user.role == 'admin' %}<td>{{ b.operator_name }}</td>{% endif %}
+        <td class="num">{{ b.amount|peso }}</td>
+        <td>{% if b.status == 'paid' %}<span class="tag paid">paid{{ ' online' if b.method == 'xendit' else ' in cash' }}</span>{% else %}<span class="tag unpaid">unpaid</span>{% endif %}</td>
+        <td>{{ b.receipt_no or '—' }}</td>
+        {% if g.user.role == 'driver' and payments.enabled %}
+        <td class="actions">{% if b.status == 'unpaid' %}<form method="post" action="{{ url_for('views.pay_boundary', boundary_id=b.id) }}"><button class="small" type="submit">Pay {{ b.amount|peso }} online</button></form>{% endif %}</td>
+        {% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="empty">No boundary days yet. They appear after trips are logged.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+{% if online %}
+<section class="panel">
+  <h2>{{ 'My online payments' if g.user.role == 'driver' else 'Online payments to check' }}</h2>
+  {% if g.user.role != 'driver' %}<p class="muted">Xendit reported a payment that did not match the boundary, or the boundary was already paid in cash. Check these with the driver.</p>{% endif %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Started</th><th>Day</th><th>Jeepney</th><th class="num">Amount</th><th>Status</th><th>Paid with</th><th>Receipt</th>{% if g.user.role == 'driver' %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for o in online %}
+      <tr>
+        <td>{{ o.created_at|nice_date }}</td><td>{{ o.work_date|nice_date }}</td><td><span class="plate">{{ o.plate_no }}</span></td>
+        <td class="num">{{ o.amount|peso }}</td>
+        <td>{{ {'pending': 'waiting for payment', 'paid': 'paid', 'expired': 'expired', 'review': 'office is checking'}[o.status] }}{% if o.note and g.user.role != 'driver' %}<br><small class="muted">{{ o.note }}</small>{% endif %}</td>
+        <td>{{ o.channel or '—' }}</td><td>{{ o.receipt_no if o.status == 'paid' else '—' }}</td>
+        {% if g.user.role == 'driver' %}<td class="actions">{% if o.status == 'pending' %}<form method="post" action="{{ url_for('views.check_boundary_payment', ref=o.external_id) }}"><button class="quiet small" type="submit">Check payment</button></form>{% endif %}</td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}
