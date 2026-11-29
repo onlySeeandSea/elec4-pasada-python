@@ -166,10 +166,12 @@ def seed_rides(conn, rng: random.Random, ids: dict, plates: set) -> tuple[int, i
 
     sync_jeepney_vehicles(conn)
     by_name = {p["name"]: p for p in LANDMARKS}
-    dagupan = by_name["Dagupan City Plaza"]
+    # Units wait close to town centers (within about 300 m) so they sit on streets, not in the fishponds.
+    terminals = [by_name[n] for n in ("Dagupan City Plaza", "Tapuac, Dagupan", "Calasiao town proper", "Mangaldan town proper",
+                                      "Binmaley town proper", "Lingayen town proper", "San Carlos City proper", "Manaoag town proper")]
     # A few jeepneys are free for special trips today; the rest are on their routes.
     for n, row in enumerate(conn.execute("SELECT id FROM vehicles WHERE vehicle_type = 'jeepney' AND driver_id IS NOT NULL ORDER BY id").fetchall()):
-        lat, lng = _near(rng, dagupan, 2.5)
+        lat, lng = _near(rng, terminals[n % len(terminals)], 0.3)
         conn.execute("UPDATE vehicles SET status = ?, lat = ?, lng = ?, heading = ?, location_source = 'seed' WHERE id = ?",
                      ("available" if n % 4 == 0 else "offline", lat, lng, rng.randint(0, 359), row["id"]))
     spots = {"tricycle": ["Pantal, Dagupan", "Tapuac, Dagupan", "Bonuan Binloc, Dagupan", "Dagupan City Plaza", "Calasiao town proper"],
@@ -180,7 +182,7 @@ def seed_rides(conn, rng: random.Random, ids: dict, plates: set) -> tuple[int, i
         for k in range(count):
             driver_id = ids["driver"][first - 1 + k]
             spot = by_name[spots[vehicle_type][k % len(spots[vehicle_type])]]
-            lat, lng = _near(rng, spot, 1.2)
+            lat, lng = _near(rng, spot, 0.35)
             if vehicle_type == "car":
                 plate, label = _plate(rng, plates), rng.choice(["Sedan", "Hatchback", "MPV"])
             else:

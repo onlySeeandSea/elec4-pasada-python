@@ -263,7 +263,7 @@ def list_bookings(conn, user: dict, status: str | None = None, limit: int = 50, 
         where += " AND b.status = ?"
         args.append(status)
     args.append(max(1, min(int(limit), 200)))
-    return [summary(b) for b in rows(conn.execute(BOOKING_SELECT + where + " ORDER BY b.id DESC LIMIT ?", args))]
+    return [summary(b) for b in rows(conn.execute(BOOKING_SELECT + where + " ORDER BY b.requested_at DESC, b.id DESC LIMIT ?", args))]
 
 
 def open_requests(conn, driver: dict, now: datetime | None = None) -> list[dict]:

@@ -271,6 +271,7 @@ td.actions form { margin: 0; }
 .type-filter { display: grid; gap: .3rem; margin: .8rem 0; }
 .type-filter label { display: flex; align-items: center; gap: .45rem; font-weight: 500; margin: 0; }
 .type-filter input { width: auto; margin: 0; }
+.offline-toggle { color: var(--muted); font-size: .9rem; padding-top: .3rem; border-top: 1px dashed var(--line); }
 .type-filter .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .figures.compact { grid-template-columns: repeat(3, 1fr); }
 .figures.compact div { padding: .6rem .8rem; }

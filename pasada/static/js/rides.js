@@ -588,8 +588,9 @@
     const poll = (settings.poll || 3) * 1000;
     const markers = new Map();
     let vehicles = [];
-    const shown = () => new Set($$('.type-filter input:checked').map((i) => i.value));
+    const shown = () => new Set($$('.type-filter input:checked').map((i) => i.value).filter((v) => v !== 'on'));
     $$('.type-filter input').forEach((i) => i.addEventListener('change', () => paint(false)));
+    const offlineBox = $('#show-offline');
 
     function paint(animate) {
       const types = shown();
@@ -597,8 +598,9 @@
       const perType = {};
       vehicles.forEach((v) => {
         perType[v.vehicle_type] = (perType[v.vehicle_type] || 0) + 1;
-        if (!types.has(v.vehicle_type)) { if (markers.has(v.id)) { markers.get(v.id).remove(); markers.delete(v.id); } return; }
         counts[v.status] += 1;
+        const hidden = !types.has(v.vehicle_type) || (v.status === 'offline' && !offlineBox.checked);
+        if (hidden) { if (markers.has(v.id)) { markers.get(v.id).remove(); markers.delete(v.id); } return; }
         if (!map) return;
         let m = markers.get(v.id);
         if (!m) {

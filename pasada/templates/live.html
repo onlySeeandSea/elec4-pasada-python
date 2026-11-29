@@ -11,6 +11,7 @@
       {% for key, t in map.types.items() %}
       <label><input type="checkbox" value="{{ key }}" checked><span class="vehicle-chip" data-type="{{ key }}"></span>{{ t.label.split(' (')[0] }} <span class="count" data-count="{{ key }}">0</span></label>
       {% endfor %}
+      <label class="offline-toggle"><input type="checkbox" id="show-offline"> Show offline units</label>
     </div>
     <dl class="figures compact">
       <div><dt>Available</dt><dd id="n-available">0</dd></div>

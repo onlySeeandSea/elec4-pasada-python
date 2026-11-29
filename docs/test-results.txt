@@ -87,19 +87,19 @@ test_distance_between_dagupan_and_lingayen_is_about_11_km (tests.test_rides.GeoT
 test_point_along_a_path_and_past_its_end (tests.test_rides.GeoTest.test_point_along_a_path_and_past_its_end) ... ok
 test_project_onto_path_finds_progress_or_says_off_route (tests.test_rides.GeoTest.test_project_onto_path_finds_progress_or_says_off_route) ... ok
 test_service_area (tests.test_rides.GeoTest.test_service_area) ... ok
-test_thin_keeps_the_ends (tests.test_rides.GeoTest.test_thin_keeps_the_ends) ... /home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f5cb57d0310>
+test_thin_keeps_the_ends (tests.test_rides.GeoTest.test_thin_keeps_the_ends) ... /home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f877fed4310>
   path = [[120 + i / 1000, 16] for i in range(1000)]
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f5cb57d05e0>
+/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f877fed45e0>
   path = [[120 + i / 1000, 16] for i in range(1000)]
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f5cb57d06d0>
+/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f877fed46d0>
   path = [[120 + i / 1000, 16] for i in range(1000)]
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f5cb57d04f0>
+/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f877fed44f0>
   path = [[120 + i / 1000, 16] for i in range(1000)]
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f5cb57d0b80>
+/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f877fed4b80>
   path = [[120 + i / 1000, 16] for i in range(1000)]
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
 ok
@@ -130,6 +130,6 @@ test_password_needs_letters_and_numbers (tests.test_validation.UserValidationTes
 test_public_sign_up_can_only_create_drivers (tests.test_validation.UserValidationTest.test_public_sign_up_can_only_create_drivers) ... ok
 
 ----------------------------------------------------------------------
-Ran 109 tests in 11.823s
+Ran 109 tests in 11.534s
 
 OK
