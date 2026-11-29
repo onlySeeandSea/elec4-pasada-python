@@ -479,6 +479,24 @@ If no routing service answers, Pasada uses a straight-line estimate (30% longer 
 
 Settings (all optional): `MAP_STYLE_URL`, `OSRM_URL`, `ORS_API_URL`, `ORS_API_KEY`, `NOMINATIM_URL` (blank turns OpenStreetMap search off), `SIMULATION_SPEEDUP`.
 
+**Live on November 29, 2026** (https://pasada-xn51.onrender.com):
+
+1. Booking: the OSRM road route from Dagupan City Plaza to Calasiao and a sample fare for each vehicle type.
+
+   ![Booking with fares](docs/screenshots/rides-1-book.jpg)
+
+2. Tracking: the tricycle follows the road, turned to face its direction; the part already driven is grey.
+
+   ![Live tracking](docs/screenshots/rides-2-tracking.jpg)
+
+3. Arrived, with the fare to pay in cash.
+
+   ![Arrived](docs/screenshots/rides-3-arrived.jpg)
+
+4. The office's live map: available units pulse; the motorcycle taxi on a ride moves toward Mangaldan.
+
+   ![Live map](docs/screenshots/rides-4-live-map.jpg)
+
 ## Security notes
 
 - Passwords hashed with scrypt and a salt per user; never stored or returned in plain text.
