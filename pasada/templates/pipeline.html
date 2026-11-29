@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import pager %}
 {% block title %}Data pipeline{% endblock %}
 {% block content %}
 {% set log = last.log if last else {} %}
@@ -73,13 +74,14 @@ flowchart LR
   </section>
 </div>
 
-<section class="panel">
+<section class="panel" id="runs">
   <h2>Run history</h2>
   <div class="table-wrap"><table>
     <thead><tr><th>Run</th><th>Started (UTC)</th><th>By</th><th>Status</th><th class="num">Files</th><th class="num">Rows read</th><th class="num">Stored</th><th class="num">Already imported</th><th class="num">Set aside</th></tr></thead>
     <tbody>{% for r in runs %}<tr><td>{{ r.id }}</td><td>{{ r.started_at[:16]|replace('T', ' ') }}</td><td>{{ r.run_by_name or '—' }}</td><td>{{ r.status }}</td><td class="num">{{ r.files }}</td><td class="num">{{ r.rows_read }}</td><td class="num">{{ r.rows_stored }}</td><td class="num">{{ r.duplicates }}</td><td class="num">{{ r.rejected }}</td></tr>
     {% else %}<tr><td colspan="9" class="empty">No runs yet.</td></tr>{% endfor %}</tbody>
   </table></div>
+  {{ pager(runs, "runs", "runs") }}
 </section>
 {% endblock %}
 {% block scripts %}

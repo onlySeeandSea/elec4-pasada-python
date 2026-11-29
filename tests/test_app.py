@@ -474,3 +474,49 @@ class RideBookingTest(AppTestCase):
         self.assertIn('data-page="driver"', self.client_for("driver45@pasada.test").get("/rides").get_data(as_text=True))
         self.assertEqual(self.client_for("driver45@pasada.test").get("/dashboard").status_code, 302)   # straight to /rides
         self.assertIn('data-page="live"', self.client_for("admin01@pasada.test").get("/live").get_data(as_text=True))
+
+
+class PaginationTest(AppTestCase):
+    def test_trips_page_shows_one_page_and_keeps_filters(self):
+        admin = self.client_for("admin01@pasada.test")
+        html = admin.get("/trips?source=seed&page=2").get_data(as_text=True)
+        self.assertIn('aria-current="page">2<', html)
+        self.assertIn("/trips?source=seed&amp;page=3#list", html)       # next page keeps the filter
+        self.assertIn('href="/trips?source=seed#list"', html)          # page 1 has no ?page=
+        rows = html.split("<tbody>")[1].split("</tbody>")[0].count("<tr")
+        self.assertEqual(rows, 25)
+
+    def test_api_pages_match_the_full_list(self):
+        admin = self.client_for("admin01@pasada.test")
+        full = admin.get("/api/users").get_json()["users"]
+        first = admin.get("/api/users?page=1&per_page=50").get_json()
+        self.assertEqual(first["pagination"]["total"], len(full))
+        self.assertEqual(first["pagination"]["pages"], -(-len(full) // 50))
+        ids = []
+        for n in range(1, first["pagination"]["pages"] + 1):
+            ids += [u["id"] for u in admin.get(f"/api/users?page={n}&per_page=50").get_json()["users"]]
+        self.assertEqual(ids, [u["id"] for u in full])
+        self.assertNotIn("pagination", admin.get("/api/jeepneys").get_json())   # unchanged without ?page=
+        jeeps = admin.get("/api/jeepneys?per_page=15&page=3").get_json()
+        self.assertEqual((jeeps["pagination"]["page"], len(jeeps["jeepneys"])), (3, 10))
+
+    def test_scoped_and_clamped(self):
+        driver = self.client_for("driver01@pasada.test")
+        data = driver.get("/api/boundaries?page=999&per_page=5").get_json()
+        self.assertEqual(data["pagination"]["page"], data["pagination"]["pages"])
+        self.assertTrue(all(b["driver_email"] == "driver01@pasada.test" for b in data["boundaries"]))
+        self.assertIn("totals", data)
+        passenger = self.client_for("passenger01@pasada.test")
+        rides = passenger.get("/api/bookings?page=1").get_json()
+        self.assertTrue(all(b["passenger_id"] == rides["bookings"][0]["passenger_id"] for b in rides["bookings"]))
+        self.assertEqual(self.client_for("admin01@pasada.test").get("/accounts?page=abc").status_code, 200)
+
+    def test_every_paged_page_renders(self):
+        admin = self.client_for("admin01@pasada.test")
+        for url in ("/accounts?page=2", "/jeepneys?page=2", "/pipeline?page=1", "/boundaries?page=3", "/trips?page=4"):
+            with self.subTest(url=url):
+                response = admin.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn('class="pager"', response.get_data(as_text=True))
+        self.assertEqual(self.client_for("passenger01@pasada.test").get("/dashboard?page=2").status_code, 200)
+        self.assertEqual(self.client_for("driver41@pasada.test").get("/rides?page=2").status_code, 200)

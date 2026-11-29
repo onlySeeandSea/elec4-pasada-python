@@ -8,6 +8,7 @@ from werkzeug.security import generate_password_hash
 
 from . import fares
 from .db import rows
+from .pagination import Page, PageRequest, fetch_page
 
 
 class NotFound(Exception):
@@ -23,15 +24,28 @@ class Conflict(Exception):
 USER_FIELDS = "id, full_name, email, phone, role, created_at"
 
 
-def list_users(conn, role: str | None = None, q: str | None = None) -> list[dict]:
-    sql, args = f"SELECT {USER_FIELDS} FROM users WHERE 1=1", []
+USER_ORDER = "role, full_name, id"
+
+
+def _user_filter(role: str | None, q: str | None) -> tuple[str, list]:
+    where, args = "WHERE 1=1", []
     if role:
-        sql += " AND role = ?"
+        where += " AND role = ?"
         args.append(role)
     if q:
-        sql += " AND (full_name LIKE ? OR email LIKE ?)"
+        where += " AND (full_name LIKE ? OR email LIKE ?)"
         args += [f"%{q}%", f"%{q}%"]
-    return rows(conn.execute(sql + " ORDER BY role, full_name", args))
+    return where, args
+
+
+def list_users(conn, role: str | None = None, q: str | None = None) -> list[dict]:
+    where, args = _user_filter(role, q)
+    return rows(conn.execute(f"SELECT {USER_FIELDS} FROM users {where} ORDER BY {USER_ORDER}", args))
+
+
+def page_users(conn, request: PageRequest, role: str | None = None, q: str | None = None) -> Page:
+    where, args = _user_filter(role, q)
+    return fetch_page(conn, f"SELECT {USER_FIELDS} FROM users", where, args, USER_ORDER, request)
 
 
 def get_user(conn, user_id: int) -> dict:
@@ -108,10 +122,28 @@ JEEPNEY_SELECT = """
     LEFT JOIN users d ON d.id = j.driver_id"""
 
 
+JEEPNEY_ORDER = "route_code, plate_no"
+
+
+def _jeepney_filter(operator_id: int | None) -> tuple[str, list]:
+    return ("WHERE j.operator_id = ?", [operator_id]) if operator_id else ("", [])
+
+
 def list_jeepneys(conn, operator_id: int | None = None) -> list[dict]:
-    if operator_id:
-        return rows(conn.execute(JEEPNEY_SELECT + " WHERE j.operator_id = ? ORDER BY r.code, j.plate_no", (operator_id,)))
-    return rows(conn.execute(JEEPNEY_SELECT + " ORDER BY r.code, j.plate_no"))
+    where, args = _jeepney_filter(operator_id)
+    return rows(conn.execute(f"{JEEPNEY_SELECT} {where} ORDER BY r.code, j.plate_no", args))
+
+
+def page_jeepneys(conn, request: PageRequest, operator_id: int | None = None) -> Page:
+    where, args = _jeepney_filter(operator_id)
+    # ORDER BY applies to the outer query, so it names the selected columns, not the table aliases.
+    return fetch_page(conn, f"SELECT * FROM ({JEEPNEY_SELECT} {where})", "", args, JEEPNEY_ORDER, request)
+
+
+def jeepney_counts(conn, operator_id: int | None = None) -> dict:
+    where, args = _jeepney_filter(operator_id)
+    row = conn.execute(f"SELECT COUNT(*) AS units, SUM(j.driver_id IS NULL) AS no_driver FROM jeepneys j {where}", args).fetchone()
+    return {"units": row["units"], "no_driver": row["no_driver"] or 0}
 
 
 def jeepney_for_driver(conn, driver_id: int) -> dict | None:
@@ -168,8 +200,11 @@ def trip_scope(user: dict) -> tuple[str, list]:
     return " AND 1 = 0", []   # passengers and any other role see no trips
 
 
-def list_trips(conn, user: dict, route: str | None = None, date_from: str | None = None,
-               date_to: str | None = None, source: str | None = None, limit: int = 200) -> list[dict]:
+TRIP_ORDER = "t.trip_date DESC, t.departure_time DESC, t.id DESC"
+
+
+def _trip_filter(user: dict, route: str | None, date_from: str | None, date_to: str | None,
+                 source: str | None) -> tuple[str, list]:
     where, args = trip_scope(user)
     if route:
         where += " AND r.code = ?"
@@ -183,8 +218,20 @@ def list_trips(conn, user: dict, route: str | None = None, date_from: str | None
     if source:
         where += " AND t.source = ?"
         args.append(source)
-    args.append(max(1, min(int(limit), 1000)))
-    return rows(conn.execute(TRIP_SELECT + " WHERE 1=1" + where + " ORDER BY t.trip_date DESC, t.departure_time DESC LIMIT ?", args))
+    return "WHERE 1=1" + where, args
+
+
+def list_trips(conn, user: dict, route: str | None = None, date_from: str | None = None,
+               date_to: str | None = None, source: str | None = None, limit: int = 200) -> list[dict]:
+    where, args = _trip_filter(user, route, date_from, date_to, source)
+    return rows(conn.execute(f"{TRIP_SELECT} {where} ORDER BY {TRIP_ORDER} LIMIT ?", [*args, max(1, min(int(limit), 1000))]))
+
+
+def page_trips(conn, user: dict, request: PageRequest, route: str | None = None, date_from: str | None = None,
+               date_to: str | None = None, source: str | None = None) -> Page:
+    where, args = _trip_filter(user, route, date_from, date_to, source)
+    order = "trip_date DESC, departure_time DESC, id DESC"
+    return fetch_page(conn, f"SELECT * FROM ({TRIP_SELECT} {where})", "", args, order, request)
 
 
 def create_trip(conn, driver: dict, trip: dict, weather, holidays) -> dict:
@@ -243,10 +290,15 @@ def dashboard_stats(conn, user: dict, days: int = 14, today: str | None = None) 
             "by_route": by_route, "users": counts, "fleet": fleet}
 
 
+RUN_SELECT = "SELECT p.*, u.full_name AS run_by_name FROM pipeline_runs p LEFT JOIN users u ON u.id = p.run_by"
+
+
 def list_pipeline_runs(conn, limit: int = 10) -> list[dict]:
-    return rows(conn.execute(
-        "SELECT p.*, u.full_name AS run_by_name FROM pipeline_runs p LEFT JOIN users u ON u.id = p.run_by "
-        "ORDER BY p.id DESC LIMIT ?", (limit,)))
+    return rows(conn.execute(RUN_SELECT + " ORDER BY p.id DESC LIMIT ?", (limit,)))
+
+
+def page_pipeline_runs(conn, request: PageRequest) -> Page:
+    return fetch_page(conn, RUN_SELECT, "", [], "p.id DESC", request)
 
 
 def table_counts(conn) -> dict:
@@ -284,15 +336,25 @@ def sync_boundaries(conn) -> int:
     return cur.rowcount
 
 
-def list_boundaries(conn, user: dict, status: str | None = None, limit: int = 200) -> list[dict]:
+def _boundary_filter(conn, user: dict, status: str | None) -> tuple[str, list]:
     sync_boundaries(conn)
     conn.commit()
     where, args = boundary_scope(user)
     if status in ("paid", "unpaid"):
         where += " AND b.status = ?"
         args.append(status)
-    args.append(max(1, min(int(limit), 1000)))
-    return rows(conn.execute(BOUNDARY_SELECT + " WHERE 1 = 1" + where + " ORDER BY b.work_date DESC, j.plate_no LIMIT ?", args))
+    return "WHERE 1 = 1" + where, args
+
+
+def list_boundaries(conn, user: dict, status: str | None = None, limit: int = 200) -> list[dict]:
+    where, args = _boundary_filter(conn, user, status)
+    return rows(conn.execute(f"{BOUNDARY_SELECT} {where} ORDER BY b.work_date DESC, j.plate_no LIMIT ?",
+                             [*args, max(1, min(int(limit), 1000))]))
+
+
+def page_boundaries(conn, user: dict, request: PageRequest, status: str | None = None) -> Page:
+    where, args = _boundary_filter(conn, user, status)
+    return fetch_page(conn, f"SELECT * FROM ({BOUNDARY_SELECT} {where})", "", args, "work_date DESC, plate_no, id", request)
 
 
 def boundary_totals(conn, user: dict) -> dict:

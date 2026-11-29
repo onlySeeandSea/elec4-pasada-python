@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import pager %}
 {% block title %}Boundary{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -23,7 +24,7 @@
   {% endif %}
 {% endif %}
 
-<section class="panel">
+<section class="panel" id="list">
   <form class="toolbar" method="get">
     <label>Show <select name="status">
       {% for v, l in [('', 'All days'), ('unpaid', 'Unpaid'), ('paid', 'Paid')] %}<option value="{{ v }}" {% if (status or '') == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
@@ -54,6 +55,7 @@
     {% endfor %}
     </tbody>
   </table></div>
+  {{ pager(boundaries, "boundary days", "list") }}
 </section>
 
 {% if online %}

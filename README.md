@@ -47,6 +47,8 @@ All names, plates and numbers are invented. The fare rule is a sample for the cl
 
 Pages: `/` (log in / sign up), `/dashboard`, `/book`, `/bookings/<id>`, `/rides`, `/live`, `/trips`, `/boundaries`, `/jeepneys`, `/routes`, `/fares`, `/pipeline`, `/accounts`, `/architecture`, `/compare`.
 
+Long lists are split into pages: trips (25 a page), boundaries, jeepneys, accounts (25), a passenger's rides (10), a driver's past rides (10) and pipeline runs (10). The page links keep the filters you chose (route, dates, status, role, search), and a page number past the end shows the last page. The database only sends the rows on the page (`LIMIT` and `OFFSET`, see `pasada/pagination.py`).
+
 ## Tech stack
 
 | Part | Choice |
@@ -171,7 +173,7 @@ The login page has **Admin / Operator / Driver / Tricycle driver / Passenger** b
 
 ## Live demo checklist (presentation day)
 
-1. `pip list` and `python -m unittest`: all 109 tests pass.
+1. `pip list` and `python -m unittest`: all 120 tests pass.
 2. `python app.py` (or open the deployed URL).
 3. **Old users:** log in as `admin01`, `operator01` and `driver01`; show that each sees different pages and data.
 4. **New user:** on the login page choose **New account**, pick **Driver**, and register someone the panel names. Show the "waiting for a jeepney" page.
@@ -232,6 +234,8 @@ Run it from the **Pipeline** page, from `POST /api/pipeline/run`, or with `pytho
 
 JSON everywhere. Log in through `/api/auth/login`; the session cookie is then sent automatically (curl: `-c cookies.txt -b cookies.txt`). Errors look like `{"error": "...", "details": {"field": "message"}}`.
 
+**Pages.** `GET /api/users`, `/api/jeepneys`, `/api/trips`, `/api/boundaries`, `/api/bookings` and `/api/pipeline/runs` take `?page=` and `?per_page=` (default 20, at most 100). With either one, the list holds only that page and the reply adds `"pagination": {"page", "per_page", "total", "pages", "has_prev", "has_next"}`. Without them, the reply is the same as before (the whole list, or `?limit=` rows).
+
 | Method | Path | Who | Notes |
 |---|---|---|---|
 | GET | `/api/health` | anyone | |
@@ -276,6 +280,7 @@ JSON everywhere. Log in through `/api/auth/login`; the session cookie is then se
 ```powershell
 curl.exe -c cookies.txt -H "Content-Type: application/json" -d "{\"email\":\"driver01@pasada.test\",\"password\":\"Pasada@2026\"}" http://127.0.0.1:5000/api/auth/login
 curl.exe -b cookies.txt "http://127.0.0.1:5000/api/trips?limit=5"
+curl.exe -b cookies.txt "http://127.0.0.1:5000/api/trips?page=2&per_page=10"
 ```
 
 ## External APIs
@@ -299,7 +304,7 @@ python -m unittest -v         # one line per test
 python -m unittest tests.test_pipeline
 ```
 
-109 tests (see `docs/test-results.txt`):
+120 tests (see `docs/test-results.txt`):
 
 | File | Covers |
 |---|---|
@@ -308,8 +313,9 @@ python -m unittest tests.test_pipeline
 | `tests/test_external.py` | both APIs with fake sessions: success, caching, HTTP errors, offline |
 | `tests/test_pipeline.py` | recursion over nested folders, each stage, inheritance, a full run, running twice, offline run, failed run |
 | `tests/test_payments.py` | Xendit client with a fake session: key checks, invoice create and read, errors, callback token |
+| `tests/test_pagination.py` | reading `?page=` safely, page counts, the page-number links, `LIMIT`/`OFFSET` pages that cover every row once, a page past the end |
 | `tests/test_rides.py` | distances, headings and positions along a route; sample fares; the trip simulation; OSRM, OpenRouteService and Nominatim with fake sessions, fallbacks, cache and the 1-request-per-second throttle |
-| `tests/test_app.py` | the Flask app with the full sample data: 20+ users per role, login per role, new sign-up, roles, trips, admin actions, pipeline API, public endpoints, boundary payment from checkout to receipt, a booked ride from request to completed with GPS updates, cancelling, a simulated ride, who may see which ride, the live map |
+| `tests/test_app.py` | the Flask app with the full sample data: 20+ users per role, login per role, new sign-up, roles, trips, admin actions, pipeline API, public endpoints, boundary payment from checkout to receipt, a booked ride from request to completed with GPS updates, cancelling, a simulated ride, who may see which ride, the live map, list pages that keep their filters and stay inside each role's own rows |
 
 ## Project structure
 
@@ -326,6 +332,7 @@ pasada/
 │  ├─ repository.py         all SQL
 │  ├─ fares.py              fare rules
 │  ├─ validation.py         input checks, ValidationError
+│  ├─ pagination.py         ?page= reading, Page, LIMIT/OFFSET pages
 │  ├─ seed.py               sample data
 │  ├─ boundary_payments.py  start a checkout, confirm a payment
 │  ├─ bookings.py           book, accept, track, cancel rides (database side)

@@ -7,11 +7,21 @@ from werkzeug.security import check_password_hash
 from . import boundary_payments, bookings, fares, repository as repo
 from .auth import login_required, roles_required, sign_in, sign_out
 from .db import get_db
+from .pagination import read_page
 from .pipeline import run_pipeline
 from .services.payments import PaymentError, verify_callback_token
 from .validation import ROLES, ValidationError, validate_route, validate_trip, validate_user
 
 api = Blueprint("api", __name__)
+
+
+def paged() -> bool:
+    """List endpoints return pages only when asked (?page=), so older clients keep getting the whole list."""
+    return "page" in request.args or "per_page" in request.args
+
+
+def page_json(key: str, page, **extra):
+    return jsonify(**{key: page.items}, pagination=page.meta(), **extra)
 
 
 def body() -> dict:
@@ -115,6 +125,8 @@ def users():
     role = request.args.get("role")
     if role and role not in ROLES:
         raise ValidationError({"role": f"must be one of {', '.join(ROLES)}"})
+    if paged():
+        return page_json("users", repo.page_users(get_db(), read_page(request.args), role, request.args.get("q")))
     return jsonify(users=repo.list_users(get_db(), role, request.args.get("q")))
 
 
@@ -161,6 +173,8 @@ def fare():
 @roles_required("admin", "operator")
 def jeepneys():
     operator = g.user["id"] if g.user["role"] == "operator" else None
+    if paged():
+        return page_json("jeepneys", repo.page_jeepneys(get_db(), read_page(request.args), operator))
     return jsonify(jeepneys=repo.list_jeepneys(get_db(), operator))
 
 
@@ -177,6 +191,9 @@ def assign_driver(jeepney_id: int):
 @roles_required("admin", "operator", "driver")
 def trips():
     a = request.args
+    if paged():
+        return page_json("trips", repo.page_trips(get_db(), g.user, read_page(a), a.get("route"), a.get("from"),
+                                                  a.get("to"), a.get("source")))
     return jsonify(trips=repo.list_trips(get_db(), g.user, a.get("route"), a.get("from"), a.get("to"),
                                          a.get("source"), int(a.get("limit", 200))))
 
@@ -210,6 +227,8 @@ def pipeline_run():
 @api.get("/pipeline/runs")
 @roles_required("admin")
 def pipeline_runs():
+    if paged():
+        return page_json("runs", repo.page_pipeline_runs(get_db(), read_page(request.args)))
     return jsonify(runs=repo.list_pipeline_runs(get_db()))
 
 
@@ -230,6 +249,9 @@ def holidays(year: int):
 @roles_required("admin", "operator", "driver")
 def list_boundaries():
     db = get_db()
+    if paged():
+        return page_json("boundaries", repo.page_boundaries(db, g.user, read_page(request.args), request.args.get("status")),
+                         totals=repo.boundary_totals(db, g.user))
     return jsonify(boundaries=repo.list_boundaries(db, g.user, status=request.args.get("status"),
                                                    limit=request.args.get("limit", 200)),
                    totals=repo.boundary_totals(db, g.user))
@@ -306,6 +328,9 @@ def estimate_ride():
 @api.get("/bookings")
 @login_required
 def list_bookings():
+    if paged():
+        return page_json("bookings", bookings.page_bookings(get_db(), g.user, read_page(request.args),
+                                                            request.args.get("status"), speedup=_speedup()))
     return jsonify(bookings=bookings.list_bookings(get_db(), g.user, request.args.get("status"),
                                                    request.args.get("limit", 50), speedup=_speedup()))
 

@@ -9,3 +9,21 @@
 {% macro board(origin, destination, size="small", off=False) -%}
 <span class="signboard {{ size }}{% if off %} off{% endif %}">{{ origin|replace(' City', '') }} <span class="via" aria-hidden="true">⇄</span><span class="sr-only"> to </span> {{ destination|replace(' City', '') }}</span>
 {%- endmacro %}
+
+{# Page controls under a list. `p` is a pagination.Page; `what` names the rows ("trips"); `anchor` jumps back to the list. #}
+{% macro pager(p, what="rows", anchor="") -%}
+{% if p.total %}
+<nav class="pager" aria-label="Pages of {{ what }}">
+  <p class="pager-count">{% if p.pages > 1 %}{{ p.first }}–{{ p.last }} of {{ p.total }} {{ what }}{% else %}{{ p.total }} {{ what }}{% endif %}</p>
+  {% if p.pages > 1 %}
+  <ul>
+    <li>{% if p.has_prev %}<a href="{{ page_url(p.page - 1, anchor) }}" rel="prev">Previous</a>{% else %}<span class="off" aria-disabled="true">Previous</span>{% endif %}</li>
+    {% for n in p.window() %}
+    <li>{% if n is none %}<span class="gap" aria-hidden="true">…</span>{% elif n == p.page %}<a href="{{ page_url(n, anchor) }}" aria-current="page">{{ n }}</a>{% else %}<a href="{{ page_url(n, anchor) }}" aria-label="Page {{ n }}">{{ n }}</a>{% endif %}</li>
+    {% endfor %}
+    <li>{% if p.has_next %}<a href="{{ page_url(p.page + 1, anchor) }}" rel="next">Next</a>{% else %}<span class="off" aria-disabled="true">Next</span>{% endif %}</li>
+  </ul>
+  {% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}

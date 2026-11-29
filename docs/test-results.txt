@@ -14,6 +14,10 @@ test_operators_see_only_their_units_and_pages_render (tests.test_app.BoundaryPay
 test_sample_data_has_paid_and_unpaid_boundaries (tests.test_app.BoundaryPaymentTest.test_sample_data_has_paid_and_unpaid_boundaries) ... ok
 test_webhook_needs_the_token_and_confirms_with_xendit (tests.test_app.BoundaryPaymentTest.test_webhook_needs_the_token_and_confirms_with_xendit) ... ok
 test_wrong_amount_is_flagged_for_the_office (tests.test_app.BoundaryPaymentTest.test_wrong_amount_is_flagged_for_the_office) ... ok
+test_api_pages_match_the_full_list (tests.test_app.PaginationTest.test_api_pages_match_the_full_list) ... ok
+test_every_paged_page_renders (tests.test_app.PaginationTest.test_every_paged_page_renders) ... ok
+test_scoped_and_clamped (tests.test_app.PaginationTest.test_scoped_and_clamped) ... ok
+test_trips_page_shows_one_page_and_keeps_filters (tests.test_app.PaginationTest.test_trips_page_shows_one_page_and_keeps_filters) ... ok
 test_health_fare_routes_holidays (tests.test_app.PublicEndpointTest.test_health_fare_routes_holidays) ... ok
 test_unknown_endpoint_and_security_headers (tests.test_app.PublicEndpointTest.test_unknown_endpoint_and_security_headers) ... ok
 test_a_new_passenger_signs_up_on_the_login_page (tests.test_app.RideBookingTest.test_a_new_passenger_signs_up_on_the_login_page) ... ok
@@ -53,6 +57,13 @@ test_discounted_is_never_more_than_regular (tests.test_fares.DiscountTest.test_d
 test_each_started_km_after_four_adds_the_per_km_rate (tests.test_fares.RegularFareTest.test_each_started_km_after_four_adds_the_per_km_rate) ... ok
 test_minimum_fare_covers_the_first_four_km (tests.test_fares.RegularFareTest.test_minimum_fare_covers_the_first_four_km) ... ok
 test_zero_or_negative_distance_is_rejected (tests.test_fares.RegularFareTest.test_zero_or_negative_distance_is_rejected) ... ok
+test_empty (tests.test_pagination.FetchPageTest.test_empty) ... ok
+test_filter_and_page_past_the_end (tests.test_pagination.FetchPageTest.test_filter_and_page_past_the_end) ... ok
+test_pages_do_not_overlap_and_cover_everything (tests.test_pagination.FetchPageTest.test_pages_do_not_overlap_and_cover_everything) ... ok
+test_counts (tests.test_pagination.PageTest.test_counts) ... ok
+test_meta (tests.test_pagination.PageTest.test_meta) ... ok
+test_window_shows_ends_and_neighbours (tests.test_pagination.PageTest.test_window_shows_ends_and_neighbours) ... ok
+test_defaults_and_bad_values (tests.test_pagination.ReadPageTest.test_defaults_and_bad_values) ... ok
 test_callback_token_must_match_exactly (tests.test_payments.TestHelpers.test_callback_token_must_match_exactly) ... ok
 test_status_mapping (tests.test_payments.TestHelpers.test_status_mapping) ... ok
 test_accepts_only_test_secret_keys (tests.test_payments.TestKeyChecks.test_accepts_only_test_secret_keys) ... ok
@@ -79,7 +90,15 @@ test_deduplicate_uses_jeepney_date_and_time (tests.test_pipeline.StageTest.test_
 test_every_stage_inherits_from_pipeline_stage (tests.test_pipeline.StageTest.test_every_stage_inherits_from_pipeline_stage) ... ok
 test_pipeline_needs_stages_and_runs_them_in_order (tests.test_pipeline.StageTest.test_pipeline_needs_stages_and_runs_them_in_order) ... ok
 test_unexpected_errors_become_stage_failed (tests.test_pipeline.StageTest.test_unexpected_errors_become_stage_failed) ... ok
-test_validate_explains_each_rejection (tests.test_pipeline.StageTest.test_validate_explains_each_rejection) ... ok
+test_validate_explains_each_rejection (tests.test_pipeline.StageTest.test_validate_explains_each_rejection) ... <string>:5: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f177650ff10>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<string>:5: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f177650f880>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<string>:5: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f177650f3d0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<string>:5: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f177650ed40>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
 test_quotes_explain_why_a_vehicle_cannot_go (tests.test_rides.FareTest.test_quotes_explain_why_a_vehicle_cannot_go) ... ok
 test_sample_fare_rules (tests.test_rides.FareTest.test_sample_fare_rules) ... ok
 test_bearing_points_east_and_north (tests.test_rides.GeoTest.test_bearing_points_east_and_north) ... ok
@@ -87,22 +106,7 @@ test_distance_between_dagupan_and_lingayen_is_about_11_km (tests.test_rides.GeoT
 test_point_along_a_path_and_past_its_end (tests.test_rides.GeoTest.test_point_along_a_path_and_past_its_end) ... ok
 test_project_onto_path_finds_progress_or_says_off_route (tests.test_rides.GeoTest.test_project_onto_path_finds_progress_or_says_off_route) ... ok
 test_service_area (tests.test_rides.GeoTest.test_service_area) ... ok
-test_thin_keeps_the_ends (tests.test_rides.GeoTest.test_thin_keeps_the_ends) ... /home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f877fed4310>
-  path = [[120 + i / 1000, 16] for i in range(1000)]
-ResourceWarning: Enable tracemalloc to get the object allocation traceback
-/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f877fed45e0>
-  path = [[120 + i / 1000, 16] for i in range(1000)]
-ResourceWarning: Enable tracemalloc to get the object allocation traceback
-/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f877fed46d0>
-  path = [[120 + i / 1000, 16] for i in range(1000)]
-ResourceWarning: Enable tracemalloc to get the object allocation traceback
-/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f877fed44f0>
-  path = [[120 + i / 1000, 16] for i in range(1000)]
-ResourceWarning: Enable tracemalloc to get the object allocation traceback
-/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f877fed4b80>
-  path = [[120 + i / 1000, 16] for i in range(1000)]
-ResourceWarning: Enable tracemalloc to get the object allocation traceback
-ok
+test_thin_keeps_the_ends (tests.test_rides.GeoTest.test_thin_keeps_the_ends) ... ok
 test_landmarks_match_every_word (tests.test_rides.PlaceSearchTest.test_landmarks_match_every_word) ... ok
 test_nominatim_results_inside_the_service_area_only (tests.test_rides.PlaceSearchTest.test_nominatim_results_inside_the_service_area_only) ... ok
 test_search_falls_back_to_landmarks_when_offline (tests.test_rides.PlaceSearchTest.test_search_falls_back_to_landmarks_when_offline) ... WARNING pasada.services.routing: Nominatim search failed: slow
@@ -130,6 +134,6 @@ test_password_needs_letters_and_numbers (tests.test_validation.UserValidationTes
 test_public_sign_up_can_only_create_drivers (tests.test_validation.UserValidationTest.test_public_sign_up_can_only_create_drivers) ... ok
 
 ----------------------------------------------------------------------
-Ran 109 tests in 11.534s
+Ran 120 tests in 12.112s
 
 OK

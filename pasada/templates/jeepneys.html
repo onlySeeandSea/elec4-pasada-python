@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import board %}
+{% from "_macros.html" import board, pager %}
 {% block title %}Jeepneys{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>{{ 'Jeepneys' if g.user.role == 'admin' else 'My jeepneys' }}</h1>
-  <p>{{ jeepneys|length }} units · {{ jeepneys|rejectattr('driver_id')|list|length }} without a driver{% if g.user.role == 'admin' %} · {{ free_drivers|length }} drivers waiting for a unit{% endif %}</p></div></div>
-<section class="panel">
+  <p>{{ counts.units }} units · {{ counts.no_driver }} without a driver{% if g.user.role == 'admin' %} · {{ free_drivers|length }} drivers waiting for a unit{% endif %}</p></div></div>
+<section class="panel" id="list">
   <div class="table-wrap"><table>
     <thead><tr><th>Plate</th><th>Name on the body</th><th>Route</th><th class="num">Seats</th><th>Operator</th><th>Driver</th></tr></thead>
     <tbody>
@@ -29,5 +29,6 @@
     {% endfor %}
     </tbody>
   </table></div>
+  {{ pager(jeepneys, "units", "list") }}
 </section>
 {% endblock %}

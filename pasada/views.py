@@ -11,6 +11,7 @@ from . import boundary_payments, bookings, fares, repository as repo, rides
 from .config import ROOT
 from .auth import login_required, roles_required, sign_in, sign_out
 from .db import get_db
+from .pagination import read_page
 from .pipeline import run_pipeline
 from .services.payments import PaymentError
 from .pipeline.stages import AcquireStage, CleanStage, DeduplicateStage, EnrichStage, ReportStage, StoreStage, ValidateStage
@@ -19,6 +20,16 @@ from .validation import ROLES, ValidationError, validate_route, validate_trip, v
 views = Blueprint("views", __name__)
 
 STAGES = [AcquireStage, CleanStage, ValidateStage, DeduplicateStage, EnrichStage, StoreStage, ReportStage]
+
+
+@views.app_template_global()
+def page_url(number: int, anchor: str = "") -> str:
+    """The current page's address with ?page= changed and every other filter kept (route, dates, status...)."""
+    args = request.args.to_dict()
+    args.pop("page", None)
+    if number > 1:
+        args["page"] = number
+    return url_for(request.endpoint, **(request.view_args or {}), **args) + (f"#{anchor}" if anchor else "")
 
 
 @views.app_context_processor
@@ -81,8 +92,9 @@ def logout():
 def dashboard():
     db = get_db()
     if g.user["role"] == "passenger":
-        mine = bookings.list_bookings(db, g.user, limit=30, speedup=current_app.config["SIMULATION_SPEEDUP"])
-        active = next((b for b in mine if b["status"] in rides.ACTIVE), None)
+        speedup = current_app.config["SIMULATION_SPEEDUP"]
+        mine = bookings.page_bookings(db, g.user, read_page(request.args, per_page=10), speedup=speedup)
+        active = next(iter(bookings.list_bookings(db, g.user, status="active", limit=1)), None)
         return render_template("passenger.html", rides=mine, active=active)
     if g.user["role"] == "driver":
         jeep = repo.jeepney_for_driver(db, g.user["id"])
@@ -133,7 +145,7 @@ def boundaries():
     db = get_db()
     status = request.args.get("status") or None
     payments = current_app.extensions["payments"]
-    return render_template("boundaries.html", boundaries=repo.list_boundaries(db, g.user, status=status, limit=300),
+    return render_template("boundaries.html", boundaries=repo.page_boundaries(db, g.user, read_page(request.args), status=status),
                            totals=repo.boundary_totals(db, g.user), status=status, payments=payments,
                            online=repo.list_online_payments(db, driver_id=g.user["id"] if g.user["role"] == "driver" else None,
                                                             status="review" if g.user["role"] != "driver" else None, limit=20))
@@ -198,8 +210,8 @@ def check_boundary_payment(ref: str):
 def trips():
     a = request.args
     db = get_db()
-    result = repo.list_trips(db, g.user, a.get("route") or None, a.get("from") or None, a.get("to") or None,
-                             a.get("source") or None, limit=300)
+    result = repo.page_trips(db, g.user, read_page(a, per_page=25), a.get("route") or None, a.get("from") or None,
+                             a.get("to") or None, a.get("source") or None)
     return render_template("trips.html", trips=result, routes=repo.list_routes(db), args=a)
 
 
@@ -258,9 +270,10 @@ def jeepneys():
                 flash(f"{jeep['plate_no']} now has {jeep['driver_name'] or 'no driver'}.", "ok")
             except (repo.NotFound, repo.Conflict) as exc:
                 flash(str(exc), "error")
-        return redirect(url_for("views.jeepneys"))
+        return redirect(url_for("views.jeepneys", page=request.args.get("page")) + "#list")
     operator = g.user["id"] if g.user["role"] == "operator" else None
-    return render_template("jeepneys.html", jeepneys=repo.list_jeepneys(db, operator), free_drivers=repo.unassigned_drivers(db))
+    return render_template("jeepneys.html", jeepneys=repo.page_jeepneys(db, read_page(request.args), operator),
+                           counts=repo.jeepney_counts(db, operator), free_drivers=repo.unassigned_drivers(db))
 
 
 # ---------- accounts ----------
@@ -281,7 +294,7 @@ def accounts():
         except repo.Conflict as exc:
             errors = {"email": str(exc)}
     role = request.args.get("role") if request.args.get("role") in ROLES else None
-    return render_template("accounts.html", users=repo.list_users(db, role, request.args.get("q")), role=role,
+    return render_template("accounts.html", users=repo.page_users(db, read_page(request.args, per_page=25), role, request.args.get("q")), role=role,
                            q=request.args.get("q", ""), form=form, errors=errors, roles=ROLES)
 
 
@@ -301,10 +314,11 @@ def pipeline():
             flash(f"Pipeline finished: {s.get('rows_stored', 0)} new trips stored, {len(result['rejected'])} rows set aside.", "ok")
         else:
             flash(f"Pipeline stopped: {result['error']}", "error")
-    runs = repo.list_pipeline_runs(db)
-    for run in runs:
+    runs = repo.page_pipeline_runs(db, read_page(request.args, per_page=10))
+    latest = repo.list_pipeline_runs(db, limit=1)
+    for run in [*runs, *latest]:
         run["log"] = json.loads(run["stage_log"] or "{}")
-    last = runs[0] if runs else None
+    last = latest[0] if latest else None
     return render_template("pipeline.html", runs=runs, last=last, result=result,
                            stages=[(cls.name, cls.description) for cls in STAGES])
 
@@ -348,7 +362,7 @@ def driver_rides():
     vehicle = bookings.vehicle_for_driver(db, g.user["id"])
     current = next(iter(bookings.list_bookings(db, g.user, status="active", limit=1,
                                                speedup=current_app.config["SIMULATION_SPEEDUP"])), None)
-    history = [b for b in bookings.list_bookings(db, g.user, limit=20) if b["status"] not in rides.ACTIVE]
+    history = bookings.page_bookings(db, g.user, read_page(request.args, per_page=10), status="past")
     return render_template("rides.html", vehicle=vehicle, current=current, history=history, map=_map_settings(),
                            jeep=repo.jeepney_for_driver(db, g.user["id"]))
 

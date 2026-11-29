@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% from "_macros.html" import pager %}
 {% block title %}Trips{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Trips</h1><p>{{ trips|length }} trips shown{% if trips|length == 300 %} (the latest 300){% endif %}</p></div>
+  <div><h1>Trips</h1><p>{{ trips.total }} {{ 'trip' if trips.total == 1 else 'trips' }}{% if args.get('route') or args.get('from') or args.get('to') or args.get('source') %} match these filters{% endif %}, newest first</p></div>
 </div>
-<section class="panel">
+<section class="panel" id="list">
   <form class="toolbar" method="get">
     {% if g.user.role != 'driver' %}
     <label>Route <select name="route"><option value="">All routes</option>
@@ -19,5 +20,6 @@
     <button class="quiet" type="submit">Show trips</button>
   </form>
   {% with show_route=g.user.role != 'driver', show_driver=g.user.role != 'driver' %}{% include "_trip_table.html" %}{% endwith %}
+  {{ pager(trips, "trips", "list") }}
 </section>
 {% endblock %}

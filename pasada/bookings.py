@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import geo, rides
 from .db import rows
+from .pagination import Page, PageRequest, fetch_page
 from .repository import NotFound
 from .rides import RideError, VEHICLE_TYPES
 from .validation import ValidationError, clean_text
@@ -241,8 +242,7 @@ def advance_all(conn, now: datetime, speedup: float) -> None:
         advance(conn, b, now, speedup)
 
 
-def list_bookings(conn, user: dict, status: str | None = None, limit: int = 50, now: datetime | None = None,
-                  speedup: float | None = None) -> list[dict]:
+def _booking_filter(conn, user: dict, status: str | None, now: datetime | None, speedup: float | None) -> tuple[str, list]:
     expire_old_requests(conn, now)
     if speedup:
         advance_all(conn, now or utcnow(), speedup)
@@ -259,11 +259,26 @@ def list_bookings(conn, user: dict, status: str | None = None, limit: int = 50, 
         args.append(user["id"])
     if status == "active":
         where += " AND b.status IN ('requested', 'accepted', 'on_trip')"
+    elif status == "past":
+        where += " AND b.status IN ('completed', 'cancelled')"
     elif status in rides.STATUSES:
         where += " AND b.status = ?"
         args.append(status)
+    return where, args
+
+
+def list_bookings(conn, user: dict, status: str | None = None, limit: int = 50, now: datetime | None = None,
+                  speedup: float | None = None) -> list[dict]:
+    where, args = _booking_filter(conn, user, status, now, speedup)
     args.append(max(1, min(int(limit), 200)))
     return [summary(b) for b in rows(conn.execute(BOOKING_SELECT + where + " ORDER BY b.requested_at DESC, b.id DESC LIMIT ?", args))]
+
+
+def page_bookings(conn, user: dict, request: PageRequest, status: str | None = None, now: datetime | None = None,
+                  speedup: float | None = None) -> Page:
+    where, args = _booking_filter(conn, user, status, now, speedup)
+    return fetch_page(conn, f"SELECT * FROM ({BOOKING_SELECT}{where})", "", args, "requested_at DESC, id DESC",
+                      request, convert=lambda r: summary(dict(r)))
 
 
 def open_requests(conn, driver: dict, now: datetime | None = None) -> list[dict]:
