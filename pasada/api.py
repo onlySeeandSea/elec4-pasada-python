@@ -4,7 +4,7 @@ from __future__ import annotations
 from flask import Blueprint, current_app, g, jsonify, request, url_for
 from werkzeug.security import check_password_hash
 
-from . import boundary_payments, fares, repository as repo
+from . import boundary_payments, bookings, fares, repository as repo
 from .auth import login_required, roles_required, sign_in, sign_out
 from .db import get_db
 from .pipeline import run_pipeline
@@ -41,6 +41,11 @@ def _refused(exc):
     return jsonify(error=str(exc)), exc.status
 
 
+@api.errorhandler(bookings.RideError)
+def _ride_refused(exc):
+    return jsonify(error=str(exc)), exc.status
+
+
 @api.errorhandler(PaymentError)
 def _payment_error(exc):
     return jsonify(error=str(exc)), exc.status
@@ -70,7 +75,9 @@ def health():
 
 @api.post("/auth/register")
 def register():
-    user = validate_user({**body(), "role": "driver"}, allow_roles=("driver",))
+    data = body()
+    role = data.get("role") if data.get("role") in ("driver", "passenger") else "driver"   # never admin or operator
+    user = validate_user({**data, "role": role}, allow_roles=("driver", "passenger"))
     created = repo.create_user(get_db(), user)
     sign_in(created)
     return jsonify(user=created), 201
@@ -95,7 +102,9 @@ def logout():
 @api.get("/me")
 @login_required
 def me():
-    return jsonify(user=g.user, jeepney=repo.jeepney_for_driver(get_db(), g.user["id"]) if g.user["role"] == "driver" else None)
+    is_driver = g.user["role"] == "driver"
+    return jsonify(user=g.user, jeepney=repo.jeepney_for_driver(get_db(), g.user["id"]) if is_driver else None,
+                   vehicle=bookings.vehicle_for_driver(get_db(), g.user["id"]) if is_driver else None)
 
 
 # ---------- users ----------
@@ -165,7 +174,7 @@ def assign_driver(jeepney_id: int):
 # ---------- trips ----------
 
 @api.get("/trips")
-@login_required
+@roles_required("admin", "operator", "driver")
 def trips():
     a = request.args
     return jsonify(trips=repo.list_trips(get_db(), g.user, a.get("route"), a.get("from"), a.get("to"),
@@ -218,7 +227,7 @@ def holidays(year: int):
 # ---------- boundaries and online payment (Xendit, test mode) ----------
 
 @api.get("/boundaries")
-@login_required
+@roles_required("admin", "operator", "driver")
 def list_boundaries():
     db = get_db()
     return jsonify(boundaries=repo.list_boundaries(db, g.user, status=request.args.get("status"),
@@ -269,3 +278,122 @@ def xendit_webhook():
     if result["status"] == "unknown":
         return jsonify(received=True, ignored="unknown external_id")
     return jsonify(received=True, **result)
+
+
+# ---------- rides: places, routes, booking and live tracking ----------
+
+def _routing():
+    return current_app.extensions["routing"]
+
+
+def _speedup() -> float:
+    return current_app.config["SIMULATION_SPEEDUP"]
+
+
+@api.get("/places")
+@login_required
+def search_places():
+    """Built-in landmarks, then OpenStreetMap (Nominatim). Call on submit, not on every key press."""
+    return jsonify(places=current_app.extensions["places"].search(request.args.get("q", "")))
+
+
+@api.post("/rides/estimate")
+@login_required
+def estimate_ride():
+    return jsonify(bookings.estimate(_routing(), body()))
+
+
+@api.get("/bookings")
+@login_required
+def list_bookings():
+    return jsonify(bookings=bookings.list_bookings(get_db(), g.user, request.args.get("status"),
+                                                   request.args.get("limit", 50), speedup=_speedup()))
+
+
+@api.post("/bookings")
+@roles_required("passenger")
+def create_booking():
+    booking = bookings.create_booking(get_db(), g.user, _routing(), body())
+    return jsonify(booking=bookings.detail(get_db(), booking["id"], g.user, _speedup())), 201
+
+
+@api.get("/bookings/<int:booking_id>")
+@login_required
+def get_booking(booking_id: int):
+    return jsonify(booking=bookings.detail(get_db(), booking_id, g.user, _speedup()),
+                   poll_seconds=current_app.config["TRACKING_POLL_SECONDS"])
+
+
+@api.post("/bookings/<int:booking_id>/accept")
+@roles_required("driver")
+def accept_booking(booking_id: int):
+    bookings.accept(get_db(), booking_id, g.user, _routing())
+    return jsonify(booking=bookings.detail(get_db(), booking_id, g.user, _speedup()))
+
+
+@api.post("/bookings/<int:booking_id>/start")
+@roles_required("driver")
+def start_booking(booking_id: int):
+    bookings.start_trip(get_db(), booking_id, g.user)
+    return jsonify(booking=bookings.detail(get_db(), booking_id, g.user, _speedup()))
+
+
+@api.post("/bookings/<int:booking_id>/complete")
+@roles_required("driver")
+def complete_booking(booking_id: int):
+    bookings.complete(get_db(), booking_id, g.user)
+    return jsonify(booking=bookings.detail(get_db(), booking_id, g.user, _speedup()))
+
+
+@api.post("/bookings/<int:booking_id>/cancel")
+@login_required
+def cancel_booking(booking_id: int):
+    bookings.cancel(get_db(), booking_id, g.user, str(body().get("reason", "")))
+    return jsonify(booking=bookings.detail(get_db(), booking_id, g.user, _speedup()))
+
+
+@api.post("/bookings/<int:booking_id>/simulate")
+@login_required
+def simulate_booking(booking_id: int):
+    """Class demo. Passenger or admin: a sample driver accepts and the drive is simulated.
+    Assigned driver: the server drives the accepted ride from where the vehicle is."""
+    db = get_db()
+    if g.user["role"] == "driver":
+        bookings.simulate_drive(db, booking_id, g.user)
+    else:
+        bookings.demo_dispatch(db, booking_id, g.user, _routing())
+    return jsonify(booking=bookings.detail(db, booking_id, g.user, _speedup()))
+
+
+@api.get("/rides/open")
+@roles_required("driver")
+def open_rides():
+    return jsonify(requests=bookings.open_requests(get_db(), g.user))
+
+
+@api.get("/vehicles/me")
+@roles_required("driver")
+def my_vehicle():
+    return jsonify(vehicle=bookings.vehicle_for_driver(get_db(), g.user["id"]))
+
+
+@api.put("/vehicles/me/status")
+@roles_required("driver")
+def set_my_status():
+    return jsonify(vehicle=bookings.set_vehicle_status(get_db(), g.user, str(body().get("status", ""))))
+
+
+@api.post("/vehicles/me/location")
+@roles_required("driver")
+def post_location():
+    """The driver's phone sends {lat, lng, heading?} every few seconds while sharing location."""
+    return jsonify(bookings.update_location(get_db(), g.user, body()))
+
+
+@api.get("/vehicles/live")
+@roles_required("admin", "operator")
+def live_vehicles():
+    db = get_db()
+    return jsonify(vehicles=bookings.live_vehicles(db, g.user, _speedup()),
+                   active=bookings.list_bookings(db, g.user, status="active"),
+                   poll_seconds=current_app.config["TRACKING_POLL_SECONDS"])

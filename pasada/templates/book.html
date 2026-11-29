@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Book a ride{% endblock %}
+{% block head %}{% include "_map_assets.html" %}{% endblock %}
+{% block content %}
+<div class="ride-layout" id="rides-app" data-page="book" data-estimate-url="{{ url_for('api.estimate_ride') }}"
+     data-book-url="{{ url_for('api.create_booking') }}" data-places-url="{{ url_for('api.search_places') }}"
+     data-ride-url="{{ url_for('views.ride', booking_id=0) }}">
+  <section class="ride-panel" aria-label="Book a ride">
+    <h1>Where to?</h1>
+    <p class="muted">Pick from the list, search, or tap the map: the first tap sets the pickup, the second the drop-off.</p>
+
+    <form id="trip-form" novalidate>
+      <div class="place-field" data-field="pickup">
+        <label for="pickup-q"><span class="dot pickup" aria-hidden="true"></span>Pickup</label>
+        <div class="place-row">
+          <input id="pickup-q" name="pickup-q" list="landmarks" autocomplete="off" placeholder="Dagupan City Plaza">
+          <button type="button" class="quiet small" data-search="pickup">Search</button>
+        </div>
+        <button type="button" class="link-button" id="use-location">Use my location</button>
+        <span class="error-text" data-error="pickup"></span>
+      </div>
+      <div class="place-field" data-field="dropoff">
+        <label for="dropoff-q"><span class="dot dropoff" aria-hidden="true"></span>Drop-off</label>
+        <div class="place-row">
+          <input id="dropoff-q" name="dropoff-q" list="landmarks" autocomplete="off" placeholder="Lingayen town proper">
+          <button type="button" class="quiet small" data-search="dropoff">Search</button>
+        </div>
+        <span class="error-text" data-error="dropoff"></span>
+      </div>
+      <datalist id="landmarks">{% for p in landmarks %}<option value="{{ p.name }}">{% endfor %}</datalist>
+      <ul class="search-results" id="search-results" hidden></ul>
+      <label class="pax">Passengers <input type="number" name="passengers" id="passengers" min="1" max="16" value="1"></label>
+      <span class="error-text" data-error="passengers"></span>
+    </form>
+
+    <div id="quotes" class="quotes" aria-live="polite">
+      <p class="muted quotes-hint">Choose a pickup and a drop-off to see fares.</p>
+    </div>
+    <p class="route-note muted" id="route-note"></p>
+    <button type="button" id="book-button" class="book-button" disabled>Choose a vehicle</button>
+    <span class="error-text" data-error="vehicle_type"></span>
+    <p class="fine-print">Fares are sample rules for the class, not official LTFRB or LGU rates. Pay the driver in cash.</p>
+  </section>
+  <div class="map-wrap">
+    <div id="map" class="map" role="region" aria-label="Map of the trip"></div>
+    <p class="map-fallback" hidden>The map could not load. You can still book: choose places from the list.</p>
+  </div>
+</div>
+<script id="landmarks-data" type="application/json">{{ landmarks | tojson }}</script>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}My rides{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Hi, {{ g.user.full_name.split(' ')[0] }}</h1>
+    <p class="muted">Book a tricycle, a motorcycle taxi, a car or a jeepney special trip anywhere around Dagupan, and watch it come to you on the map.</p>
+  </div>
+  {% if active %}
+  <a class="button" href="{{ url_for('views.ride', booking_id=active.id) }}">Track my {{ active.label|lower }}</a>
+  {% else %}
+  <a class="button" href="{{ url_for('views.book') }}">Book a ride</a>
+  {% endif %}
+</div>
+
+{% if active %}
+<section class="panel ride-now">
+  <h2>Ride in progress</h2>
+  <p><span class="tag {{ active.status }}">{{ active.status|replace('_', ' ') }}</span>
+    {{ active.label }} from <strong>{{ active.pickup_name }}</strong> to <strong>{{ active.dropoff_name }}</strong> · {{ active.fare|peso }}</p>
+  <a href="{{ url_for('views.ride', booking_id=active.id) }}">Open the live map</a>
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>My rides</h2>
+  {% if rides %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>When</th><th>Vehicle</th><th>From</th><th>To</th><th class="num">Fare</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rides %}
+    <tr>
+      <td>{{ r.requested_at|nice_date }}</td>
+      <td>{{ r.label }}{% if r.plate_no %} <span class="plate">{{ r.plate_no }}</span>{% endif %}</td>
+      <td>{{ r.pickup_name }}</td><td>{{ r.dropoff_name }}</td>
+      <td class="num">{{ r.fare|peso }}</td>
+      <td><span class="tag {{ r.status }}">{{ r.status|replace('_', ' ') }}</span></td>
+      <td><a href="{{ url_for('views.ride', booking_id=r.id) }}">View</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p class="muted">No rides yet. <a href="{{ url_for('views.book') }}">Book your first ride</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}

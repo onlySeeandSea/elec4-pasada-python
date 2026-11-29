@@ -1,15 +1,17 @@
 """Sample data for Pasada. Every person, plate and jeepney name is made up.
 
 Creates (see README "Sample data"):
-    20 admins, 20 operators, 40 drivers   (password: DEMO_PASSWORD)
+    20 admins, 20 operators, 70 drivers, 20 passengers   (password: DEMO_PASSWORD)
     22 routes from Dagupan City, 40 jeepneys, trips for the last 12 days
+    70 bookable vehicles (the 40 jeepneys for special trips, 10 tricycles, 10 motorcycle taxis, 10 cars), 30 past bookings
     raw CSV trip logs in data/raw/ for the pipeline to import (with a few bad rows on purpose)
 """
 from __future__ import annotations
 
 import csv
+import json
 import random
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from werkzeug.security import generate_password_hash
@@ -47,10 +49,15 @@ BODY_NAMES = ["Hataw Express", "Bangus Queen", "Lakbay Bayan", "Tatay Pepe", "Bi
 LETTERS = "ABCDEFGHJKLMNPRSTUVWXYZ"
 
 
+# Drivers 41-70 drive the ride-booking units: 41-50 tricycles, 51-60 motorcycle taxis, 61-70 cars.
+RIDE_UNITS = [("tricycle", 41, 10), ("motorcycle", 51, 10), ("car", 61, 10)]
+TODA = ["Pantal TODA", "Tapuac TODA", "Bonuan TODA", "Lucao TODA", "Calasiao TODA"]
+
+
 def sample_users() -> list[dict]:
     users, n = [], 0
-    for role, count in (("admin", 20), ("operator", 20), ("driver", 40)):
-        for i in range(1, count + 1):
+    for role, count, first_no in (("admin", 20, 1), ("operator", 20, 1), ("driver", 40, 1), ("driver", 30, 41), ("passenger", 20, 1)):
+        for i in range(first_no, first_no + count):
             first = FIRST[(n * 7) % len(FIRST)]
             last = LAST[(n * 11 + 5 + 13 * (n // 30)) % len(LAST)]
             users.append({"full_name": f"{first} {last}", "email": f"{role}{i:02d}@pasada.test",
@@ -82,7 +89,7 @@ def seed(conn, raw_dir: str | Path | None = None, today: date | None = None, pas
     rng = random.Random(2026)
     today = today or date.today()
 
-    ids: dict[str, list[int]] = {"admin": [], "operator": [], "driver": []}
+    ids: dict[str, list[int]] = {"admin": [], "operator": [], "driver": [], "passenger": []}
     emails: dict[int, str] = {}
     with conn:
         for u in sample_users():
@@ -138,10 +145,88 @@ def seed(conn, raw_dir: str | Path | None = None, today: date | None = None, pas
             conn.execute("UPDATE boundaries SET status = 'paid', method = 'cash', receipt_no = ?, paid_at = ? WHERE id = ?",
                          (f"BR-{row['work_date'].replace('-', '')}-S{row['id']:05d}", f"{row['work_date']}T19:30:00", row["id"]))
         boundaries = conn.execute("SELECT COUNT(*) FROM boundaries").fetchone()[0]
+        vehicles, bookings = seed_rides(conn, rng, ids, plates)
 
     raw_files = write_raw_logs(Path(raw_dir), jeepneys, emails, rng, today) if raw_dir else 0
-    return {"admins": 20, "operators": 20, "drivers": 40, "routes": len(ROUTES), "jeepneys": len(jeepneys),
-            "trips": trips, "boundaries": boundaries, "raw_files": raw_files}
+    return {"admins": 20, "operators": 20, "drivers": 70, "passengers": 20, "routes": len(ROUTES), "jeepneys": len(jeepneys),
+            "trips": trips, "boundaries": boundaries, "vehicles": vehicles, "bookings": bookings, "raw_files": raw_files}
+
+
+def _near(rng: random.Random, place: dict, km: float) -> tuple[float, float]:
+    """A random point within about `km` of a landmark."""
+    return (round(place["lat"] + rng.uniform(-km, km) / 111, 6), round(place["lng"] + rng.uniform(-km, km) / 107, 6))
+
+
+def seed_rides(conn, rng: random.Random, ids: dict, plates: set) -> tuple[int, int]:
+    """Vehicles that take bookings, their parked positions, and past bookings for the passengers."""
+    from .bookings import sync_jeepney_vehicles
+    from .rides import fare, eta_minutes
+    from .services.routing import LANDMARKS, RoutingService
+    from . import geo
+
+    sync_jeepney_vehicles(conn)
+    by_name = {p["name"]: p for p in LANDMARKS}
+    dagupan = by_name["Dagupan City Plaza"]
+    # A few jeepneys are free for special trips today; the rest are on their routes.
+    for n, row in enumerate(conn.execute("SELECT id FROM vehicles WHERE vehicle_type = 'jeepney' AND driver_id IS NOT NULL ORDER BY id").fetchall()):
+        lat, lng = _near(rng, dagupan, 2.5)
+        conn.execute("UPDATE vehicles SET status = ?, lat = ?, lng = ?, heading = ?, location_source = 'seed' WHERE id = ?",
+                     ("available" if n % 4 == 0 else "offline", lat, lng, rng.randint(0, 359), row["id"]))
+    spots = {"tricycle": ["Pantal, Dagupan", "Tapuac, Dagupan", "Bonuan Binloc, Dagupan", "Dagupan City Plaza", "Calasiao town proper"],
+             "motorcycle": ["Dagupan City Plaza", "Mangaldan town proper", "Calasiao town proper", "Binmaley town proper"],
+             "car": ["Dagupan City Plaza", "Lingayen town proper", "San Carlos City proper", "Mangaldan town proper"]}
+    seats = {"tricycle": 3, "motorcycle": 1, "car": 4}
+    for vehicle_type, first, count in RIDE_UNITS:
+        for k in range(count):
+            driver_id = ids["driver"][first - 1 + k]
+            spot = by_name[spots[vehicle_type][k % len(spots[vehicle_type])]]
+            lat, lng = _near(rng, spot, 1.2)
+            if vehicle_type == "car":
+                plate, label = _plate(rng, plates), rng.choice(["Sedan", "Hatchback", "MPV"])
+            else:
+                plate = f"{'TR' if vehicle_type == 'tricycle' else 'MC'}-{rng.randint(1000, 9999)}"
+                while plate in plates:
+                    plate = f"{plate[:3]}{rng.randint(1000, 9999)}"
+                plates.add(plate)
+                label = f"{TODA[k % len(TODA)]} #{k + 1:02d}" if vehicle_type == "tricycle" else "Motor taxi"
+            conn.execute("""INSERT INTO vehicles (vehicle_type, plate_no, label, seats, driver_id, status, lat, lng, heading, location_source)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed')""",
+                         (vehicle_type, plate, label, seats[vehicle_type], driver_id,
+                          "offline" if k == count - 1 else "available", lat, lng, rng.randint(0, 359)))
+
+    # Past bookings (paths are straight-line estimates; new bookings use real road routes).
+    pairs = [("Dagupan City Plaza", "Tapuac, Dagupan", "tricycle"), ("Pantal, Dagupan", "Bonuan Binloc, Dagupan", "tricycle"),
+             ("Dagupan City Plaza", "Calasiao town proper", "motorcycle"), ("Mangaldan town proper", "Dagupan City Plaza", "motorcycle"),
+             ("Dagupan City Plaza", "Lingayen town proper", "car"), ("San Carlos City proper", "Dagupan City Plaza", "car"),
+             ("Dagupan City Plaza", "Manaoag town proper", "jeepney"), ("Binmaley town proper", "Dagupan City Plaza", "car")]
+    vehicles_by_type: dict[str, list] = {}
+    for v in conn.execute("SELECT id, vehicle_type, driver_id FROM vehicles WHERE driver_id IS NOT NULL ORDER BY id").fetchall():
+        vehicles_by_type.setdefault(v["vehicle_type"], []).append(v)
+    now = datetime.now(timezone.utc)
+    count = 0
+    for n, passenger in enumerate(ids["passenger"]):
+        for j in range(2 if n < 10 else 1):
+            a, b, vehicle_type = pairs[(n + j * 3) % len(pairs)]
+            start, end = by_name[a], by_name[b]
+            route = RoutingService.estimate([start["lng"], start["lat"]], [end["lng"], end["lat"]])
+            minutes = eta_minutes(vehicle_type, route["duration_min"])
+            vehicle = vehicles_by_type[vehicle_type][(n + j) % len(vehicles_by_type[vehicle_type])]
+            when = now - timedelta(days=1 + (n * 3 + j * 5) % 12, hours=rng.randint(0, 10))
+            cancelled = (n + j) % 9 == 4
+            stamp = lambda minutes_after: (when + timedelta(minutes=minutes_after)).isoformat(timespec="seconds")
+            conn.execute("""
+                INSERT INTO bookings (passenger_id, vehicle_type, passengers, vehicle_id, driver_id, pickup_name, pickup_lat,
+                    pickup_lng, dropoff_name, dropoff_lat, dropoff_lng, distance_km, duration_min, fare, route_path, route_source,
+                    status, tracking, cancel_reason, requested_at, accepted_at, picked_up_at, completed_at, cancelled_at)
+                VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'estimate', ?, 'none', ?, ?, ?, ?, ?, ?)""",
+                (passenger, vehicle_type, vehicle["id"], vehicle["driver_id"], a, start["lat"], start["lng"], b, end["lat"],
+                 end["lng"], route["distance_km"], minutes, fare(vehicle_type, route["distance_km"], minutes),
+                 json.dumps(geo.thin(route["path"])), "cancelled" if cancelled else "completed",
+                 "Cancelled by the passenger" if cancelled else None, stamp(0), stamp(1),
+                 None if cancelled else stamp(6), None if cancelled else stamp(6 + minutes), stamp(3) if cancelled else None))
+            count += 1
+    vehicles = conn.execute("SELECT COUNT(*) FROM vehicles").fetchone()[0]
+    return vehicles, count
 
 
 def _messy_plate(plate: str, rng: random.Random) -> str:
@@ -206,6 +291,7 @@ def seed_if_empty(conn, raw_dir=None) -> dict | None:
 
 def wipe(conn) -> None:
     with conn:
-        for table in ("online_payments", "boundaries", "pipeline_runs", "trips", "jeepneys", "routes", "users"):
+        for table in ("trail_points", "bookings", "vehicles", "online_payments", "boundaries", "pipeline_runs", "trips",
+                      "jeepneys", "routes", "users"):
             conn.execute(f"DELETE FROM {table}")
         conn.execute("DELETE FROM sqlite_sequence")

@@ -126,19 +126,25 @@ def assign_driver(conn, jeepney_id: int, driver_id: int | None) -> dict:
         driver = conn.execute("SELECT role FROM users WHERE id = ?", (driver_id,)).fetchone()
         if driver is None or driver["role"] != "driver":
             raise Conflict("Choose a driver account")
+        if conn.execute("SELECT 1 FROM vehicles WHERE driver_id = ? AND jeepney_id IS NULL", (driver_id,)).fetchone():
+            raise Conflict("This driver already drives a tricycle, motorcycle taxi or car")
         with conn:
             conn.execute("UPDATE jeepneys SET driver_id = NULL WHERE driver_id = ?", (driver_id,))
             conn.execute("UPDATE jeepneys SET driver_id = ? WHERE id = ?", (driver_id, jeepney_id))
     else:
         with conn:
             conn.execute("UPDATE jeepneys SET driver_id = NULL WHERE id = ?", (jeepney_id,))
+    from .bookings import sync_jeepney_vehicles   # the jeepney's special-trip unit follows its driver
+    with conn:
+        sync_jeepney_vehicles(conn)
     return dict(conn.execute(JEEPNEY_SELECT + " WHERE j.id = ?", (jeepney_id,)).fetchone())
 
 
 def unassigned_drivers(conn) -> list[dict]:
     return rows(conn.execute(
         "SELECT id, full_name, email FROM users WHERE role = 'driver' "
-        "AND id NOT IN (SELECT driver_id FROM jeepneys WHERE driver_id IS NOT NULL) ORDER BY full_name"))
+        "AND id NOT IN (SELECT driver_id FROM jeepneys WHERE driver_id IS NOT NULL) "
+        "AND id NOT IN (SELECT driver_id FROM vehicles WHERE driver_id IS NOT NULL AND jeepney_id IS NULL) ORDER BY full_name"))
 
 
 # ---------- trips ----------
@@ -157,7 +163,9 @@ def trip_scope(user: dict) -> tuple[str, list]:
         return " AND t.driver_id = ?", [user["id"]]
     if user["role"] == "operator":
         return " AND j.operator_id = ?", [user["id"]]
-    return "", []
+    if user["role"] == "admin":
+        return "", []
+    return " AND 1 = 0", []   # passengers and any other role see no trips
 
 
 def list_trips(conn, user: dict, route: str | None = None, date_from: str | None = None,
@@ -261,7 +269,9 @@ def boundary_scope(user: dict) -> tuple[str, list]:
         return " AND b.driver_id = ?", [user["id"]]
     if user["role"] == "operator":
         return " AND b.operator_id = ?", [user["id"]]
-    return "", []
+    if user["role"] == "admin":
+        return "", []
+    return " AND 1 = 0", []
 
 
 def sync_boundaries(conn) -> int:

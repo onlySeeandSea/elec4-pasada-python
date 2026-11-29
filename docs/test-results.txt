@@ -16,6 +16,17 @@ test_webhook_needs_the_token_and_confirms_with_xendit (tests.test_app.BoundaryPa
 test_wrong_amount_is_flagged_for_the_office (tests.test_app.BoundaryPaymentTest.test_wrong_amount_is_flagged_for_the_office) ... ok
 test_health_fare_routes_holidays (tests.test_app.PublicEndpointTest.test_health_fare_routes_holidays) ... ok
 test_unknown_endpoint_and_security_headers (tests.test_app.PublicEndpointTest.test_unknown_endpoint_and_security_headers) ... ok
+test_a_new_passenger_signs_up_on_the_login_page (tests.test_app.RideBookingTest.test_a_new_passenger_signs_up_on_the_login_page) ... ok
+test_bad_places_are_refused (tests.test_app.RideBookingTest.test_bad_places_are_refused) ... ok
+test_demo_simulation_drives_the_ride_to_the_end (tests.test_app.RideBookingTest.test_demo_simulation_drives_the_ride_to_the_end) ... ok
+test_estimate_gives_a_fare_for_every_vehicle_type (tests.test_app.RideBookingTest.test_estimate_gives_a_fare_for_every_vehicle_type) ... ok
+test_full_ride_with_gps_tracking (tests.test_app.RideBookingTest.test_full_ride_with_gps_tracking) ... ok
+test_live_map_admin_sees_all_operator_sees_own (tests.test_app.RideBookingTest.test_live_map_admin_sees_all_operator_sees_own) ... ok
+test_location_outside_pangasinan_is_refused (tests.test_app.RideBookingTest.test_location_outside_pangasinan_is_refused) ... ok
+test_passenger_cancels_and_others_cannot_see_the_ride (tests.test_app.RideBookingTest.test_passenger_cancels_and_others_cannot_see_the_ride) ... ok
+test_passengers_cannot_see_trips_boundaries_or_the_live_map (tests.test_app.RideBookingTest.test_passengers_cannot_see_trips_boundaries_or_the_live_map) ... ok
+test_ride_pages_render (tests.test_app.RideBookingTest.test_ride_pages_render) ... ok
+test_tricycle_driver_cannot_also_get_a_jeepney (tests.test_app.RideBookingTest.test_tricycle_driver_cannot_also_get_a_jeepney) ... ok
 test_operators_see_only_their_own_jeepneys_and_trips (tests.test_app.RoleTest.test_operators_see_only_their_own_jeepneys_and_trips) ... ok
 test_pages_redirect_or_block_by_role (tests.test_app.RoleTest.test_pages_redirect_or_block_by_role) ... ok
 test_role_checks_on_the_api (tests.test_app.RoleTest.test_role_checks_on_the_api) ... ok
@@ -69,6 +80,44 @@ test_every_stage_inherits_from_pipeline_stage (tests.test_pipeline.StageTest.tes
 test_pipeline_needs_stages_and_runs_them_in_order (tests.test_pipeline.StageTest.test_pipeline_needs_stages_and_runs_them_in_order) ... ok
 test_unexpected_errors_become_stage_failed (tests.test_pipeline.StageTest.test_unexpected_errors_become_stage_failed) ... ok
 test_validate_explains_each_rejection (tests.test_pipeline.StageTest.test_validate_explains_each_rejection) ... ok
+test_quotes_explain_why_a_vehicle_cannot_go (tests.test_rides.FareTest.test_quotes_explain_why_a_vehicle_cannot_go) ... ok
+test_sample_fare_rules (tests.test_rides.FareTest.test_sample_fare_rules) ... ok
+test_bearing_points_east_and_north (tests.test_rides.GeoTest.test_bearing_points_east_and_north) ... ok
+test_distance_between_dagupan_and_lingayen_is_about_11_km (tests.test_rides.GeoTest.test_distance_between_dagupan_and_lingayen_is_about_11_km) ... ok
+test_point_along_a_path_and_past_its_end (tests.test_rides.GeoTest.test_point_along_a_path_and_past_its_end) ... ok
+test_project_onto_path_finds_progress_or_says_off_route (tests.test_rides.GeoTest.test_project_onto_path_finds_progress_or_says_off_route) ... ok
+test_service_area (tests.test_rides.GeoTest.test_service_area) ... ok
+test_thin_keeps_the_ends (tests.test_rides.GeoTest.test_thin_keeps_the_ends) ... /home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f5cb57d0310>
+  path = [[120 + i / 1000, 16] for i in range(1000)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f5cb57d05e0>
+  path = [[120 + i / 1000, 16] for i in range(1000)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f5cb57d06d0>
+  path = [[120 + i / 1000, 16] for i in range(1000)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f5cb57d04f0>
+  path = [[120 + i / 1000, 16] for i in range(1000)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/home/claude/elec4-pasada-python/tests/test_rides.py:40: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f5cb57d0b80>
+  path = [[120 + i / 1000, 16] for i in range(1000)]
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_landmarks_match_every_word (tests.test_rides.PlaceSearchTest.test_landmarks_match_every_word) ... ok
+test_nominatim_results_inside_the_service_area_only (tests.test_rides.PlaceSearchTest.test_nominatim_results_inside_the_service_area_only) ... ok
+test_search_falls_back_to_landmarks_when_offline (tests.test_rides.PlaceSearchTest.test_search_falls_back_to_landmarks_when_offline) ... WARNING pasada.services.routing: Nominatim search failed: slow
+ok
+test_short_queries_never_call_the_api (tests.test_rides.PlaceSearchTest.test_short_queries_never_call_the_api) ... ok
+test_falls_back_to_osrm_then_to_an_estimate (tests.test_rides.RoutingServiceTest.test_falls_back_to_osrm_then_to_an_estimate) ... WARNING pasada.services.routing: openrouteservice routing failed: OpenRouteService returned HTTP 403
+WARNING pasada.services.routing: osrm routing failed: offline
+ok
+test_openrouteservice_is_used_first_when_a_key_is_set (tests.test_rides.RoutingServiceTest.test_openrouteservice_is_used_first_when_a_key_is_set) ... ok
+test_osrm_no_route_is_an_error_not_a_crash (tests.test_rides.RoutingServiceTest.test_osrm_no_route_is_an_error_not_a_crash) ... WARNING pasada.services.routing: osrm routing failed: OSRM found no route (NoRoute)
+ok
+test_osrm_route_is_parsed_and_cached (tests.test_rides.RoutingServiceTest.test_osrm_route_is_parsed_and_cached) ... ok
+test_throttle_keeps_one_second_between_calls (tests.test_rides.RoutingServiceTest.test_throttle_keeps_one_second_between_calls) ... ok
+test_phases_in_order (tests.test_rides.SimulationTest.test_phases_in_order) ... ok
+test_progress_only_moves_forward (tests.test_rides.SimulationTest.test_progress_only_moves_forward) ... ok
 test_normalize_phone (tests.test_validation.HelpersTest.test_normalize_phone) ... ok
 test_normalize_plate (tests.test_validation.HelpersTest.test_normalize_plate) ... ok
 test_parse_time_pads_single_digit_hours (tests.test_validation.HelpersTest.test_parse_time_pads_single_digit_hours) ... ok
@@ -81,6 +130,6 @@ test_password_needs_letters_and_numbers (tests.test_validation.UserValidationTes
 test_public_sign_up_can_only_create_drivers (tests.test_validation.UserValidationTest.test_public_sign_up_can_only_create_drivers) ... ok
 
 ----------------------------------------------------------------------
-Ran 79 tests in 9.446s
+Ran 109 tests in 11.823s
 
 OK

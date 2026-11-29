@@ -7,7 +7,7 @@ from datetime import date
 from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
 from werkzeug.security import check_password_hash
 
-from . import boundary_payments, fares, repository as repo
+from . import boundary_payments, bookings, fares, repository as repo, rides
 from .config import ROOT
 from .auth import login_required, roles_required, sign_in, sign_out
 from .db import get_db
@@ -19,6 +19,14 @@ from .validation import ROLES, ValidationError, validate_route, validate_trip, v
 views = Blueprint("views", __name__)
 
 STAGES = [AcquireStage, CleanStage, ValidateStage, DeduplicateStage, EnrichStage, StoreStage, ReportStage]
+
+
+@views.app_context_processor
+def nav_flags():
+    """Drivers of a tricycle, motorcycle taxi or car have no jeepney: hide jeepney-only pages in the menu."""
+    if g.get("user") and g.user["role"] == "driver":
+        return {"has_jeepney": repo.jeepney_for_driver(get_db(), g.user["id"]) is not None}
+    return {"has_jeepney": False}
 
 
 @views.app_errorhandler(404)
@@ -40,9 +48,10 @@ def login():
         if form.get("action") == "register":
             tab = "register"
             try:
-                user = repo.create_user(get_db(), validate_user({**form, "role": "driver"}, allow_roles=("driver",)))
+                role = form.get("role") if form.get("role") in ("driver", "passenger") else "passenger"
+                user = repo.create_user(get_db(), validate_user({**form, "role": role}, allow_roles=("driver", "passenger")))
                 sign_in(user)
-                flash(f"Welcome, {user['full_name']}. Your driver account is ready.", "ok")
+                flash(f"Welcome, {user['full_name']}. Your {role} account is ready.", "ok")
                 return redirect(url_for("views.dashboard"))
             except ValidationError as exc:
                 errors = exc.errors
@@ -71,8 +80,14 @@ def logout():
 @login_required
 def dashboard():
     db = get_db()
+    if g.user["role"] == "passenger":
+        mine = bookings.list_bookings(db, g.user, limit=30, speedup=current_app.config["SIMULATION_SPEEDUP"])
+        active = next((b for b in mine if b["status"] in rides.ACTIVE), None)
+        return render_template("passenger.html", rides=mine, active=active)
     if g.user["role"] == "driver":
         jeep = repo.jeepney_for_driver(db, g.user["id"])
+        if jeep is None and bookings.vehicle_for_driver(db, g.user["id"]):
+            return redirect(url_for("views.driver_rides"))
         trips = repo.list_trips(db, g.user, limit=15)
         return render_template("driver.html", jeep=jeep, trips=trips, today=date.today().isoformat(), form={}, errors={},
                                fare=(fares.regular_fare(jeep["distance_km"]), fares.discounted_fare(jeep["distance_km"])) if jeep else None,
@@ -113,7 +128,7 @@ def _driver_boundaries(db) -> dict:
 # ---------- boundaries (online payment with Xendit, test mode) ----------
 
 @views.get("/boundaries")
-@login_required
+@roles_required("admin", "operator", "driver")
 def boundaries():
     db = get_db()
     status = request.args.get("status") or None
@@ -179,7 +194,7 @@ def check_boundary_payment(ref: str):
 # ---------- trips ----------
 
 @views.get("/trips")
-@login_required
+@roles_required("admin", "operator", "driver")
 def trips():
     a = request.args
     db = get_db()
@@ -292,6 +307,59 @@ def pipeline():
     last = runs[0] if runs else None
     return render_template("pipeline.html", runs=runs, last=last, result=result,
                            stages=[(cls.name, cls.description) for cls in STAGES])
+
+
+# ---------- rides: booking, tracking, driver console, live map ----------
+
+def _map_settings() -> dict:
+    cfg = current_app.config
+    return {"style": cfg["MAP_STYLE_URL"], "poll": cfg["TRACKING_POLL_SECONDS"],
+            "center": [cfg["LONGITUDE"], cfg["LATITUDE"]], "types": rides.VEHICLE_TYPES, "speedup": cfg["SIMULATION_SPEEDUP"]}
+
+
+@views.get("/book")
+@roles_required("passenger")
+def book():
+    active = next(iter(bookings.list_bookings(get_db(), g.user, status="active", limit=1,
+                                              speedup=current_app.config["SIMULATION_SPEEDUP"])), None)
+    if active:
+        flash("You already have a ride in progress.", "warn")
+        return redirect(url_for("views.ride", booking_id=active["id"]))
+    from .services.routing import LANDMARKS
+    return render_template("book.html", landmarks=LANDMARKS, map=_map_settings())
+
+
+@views.get("/bookings/<int:booking_id>")
+@login_required
+def ride(booking_id: int):
+    db = get_db()
+    try:
+        booking = bookings.detail(db, booking_id, g.user, current_app.config["SIMULATION_SPEEDUP"])
+    except repo.NotFound:
+        return render_template("error.html", title="Ride not found", message="That ride does not exist or is not yours."), 404
+    vehicle = bookings.vehicle_for_driver(db, g.user["id"]) if g.user["role"] == "driver" else None
+    return render_template("ride.html", booking=booking, vehicle=vehicle, map=_map_settings())
+
+
+@views.get("/rides")
+@roles_required("driver")
+def driver_rides():
+    db = get_db()
+    vehicle = bookings.vehicle_for_driver(db, g.user["id"])
+    current = next(iter(bookings.list_bookings(db, g.user, status="active", limit=1,
+                                               speedup=current_app.config["SIMULATION_SPEEDUP"])), None)
+    history = [b for b in bookings.list_bookings(db, g.user, limit=20) if b["status"] not in rides.ACTIVE]
+    return render_template("rides.html", vehicle=vehicle, current=current, history=history, map=_map_settings(),
+                           jeep=repo.jeepney_for_driver(db, g.user["id"]))
+
+
+@views.get("/live")
+@roles_required("admin", "operator")
+def live():
+    db = get_db()
+    return render_template("live.html", active=bookings.list_bookings(db, g.user, status="active", limit=50,
+                                                                      speedup=current_app.config["SIMULATION_SPEEDUP"]),
+                           map=_map_settings())
 
 
 # ---------- docs pages ----------

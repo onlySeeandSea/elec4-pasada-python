@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
     full_name     TEXT NOT NULL,
     email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
     phone         TEXT,
-    role          TEXT NOT NULL CHECK (role IN ('admin', 'operator', 'driver')),
+    role          TEXT NOT NULL CHECK (role IN ('admin', 'operator', 'driver', 'passenger')),
     password_hash TEXT NOT NULL,
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -91,6 +91,66 @@ CREATE TABLE IF NOT EXISTS online_payments (
     updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Every unit that can take a booked ride: jeepneys (special trips), tricycles, motorcycle taxis, cars.
+CREATE TABLE IF NOT EXISTS vehicles (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    vehicle_type    TEXT NOT NULL CHECK (vehicle_type IN ('jeepney', 'tricycle', 'motorcycle', 'car')),
+    plate_no        TEXT NOT NULL UNIQUE,
+    label           TEXT,
+    seats           INTEGER NOT NULL CHECK (seats BETWEEN 1 AND 40),
+    driver_id       INTEGER UNIQUE REFERENCES users(id),
+    operator_id     INTEGER REFERENCES users(id),
+    jeepney_id      INTEGER UNIQUE REFERENCES jeepneys(id),
+    status          TEXT NOT NULL DEFAULT 'offline' CHECK (status IN ('offline', 'available', 'busy')),
+    lat             REAL,
+    lng             REAL,
+    heading         REAL,
+    location_at     TEXT,
+    location_source TEXT CHECK (location_source IN ('seed', 'gps', 'simulated'))
+);
+
+-- A ride a passenger books. Paths are JSON lists of [lng, lat] from the routing service.
+CREATE TABLE IF NOT EXISTS bookings (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    passenger_id     INTEGER NOT NULL REFERENCES users(id),
+    vehicle_type     TEXT NOT NULL CHECK (vehicle_type IN ('jeepney', 'tricycle', 'motorcycle', 'car')),
+    passengers       INTEGER NOT NULL DEFAULT 1 CHECK (passengers BETWEEN 1 AND 40),
+    vehicle_id       INTEGER REFERENCES vehicles(id),
+    driver_id        INTEGER REFERENCES users(id),
+    pickup_name      TEXT NOT NULL,
+    pickup_lat       REAL NOT NULL,
+    pickup_lng       REAL NOT NULL,
+    dropoff_name     TEXT NOT NULL,
+    dropoff_lat      REAL NOT NULL,
+    dropoff_lng      REAL NOT NULL,
+    distance_km      REAL NOT NULL CHECK (distance_km >= 0),
+    duration_min     REAL NOT NULL,
+    fare             REAL NOT NULL CHECK (fare >= 0),
+    route_path       TEXT NOT NULL,
+    route_source     TEXT NOT NULL,
+    approach_path    TEXT,
+    status           TEXT NOT NULL DEFAULT 'requested'
+                     CHECK (status IN ('requested', 'accepted', 'on_trip', 'completed', 'cancelled')),
+    tracking         TEXT NOT NULL DEFAULT 'none' CHECK (tracking IN ('none', 'gps', 'simulated')),
+    sim_started_at   TEXT,
+    cancel_reason    TEXT,
+    requested_at     TEXT NOT NULL,
+    accepted_at      TEXT,
+    picked_up_at     TEXT,
+    completed_at     TEXT,
+    cancelled_at     TEXT
+);
+
+-- GPS points a driver's phone sent during a booking (the trail drawn behind the vehicle).
+CREATE TABLE IF NOT EXISTS trail_points (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    booking_id  INTEGER NOT NULL REFERENCES bookings(id),
+    lat         REAL NOT NULL,
+    lng         REAL NOT NULL,
+    heading     REAL,
+    recorded_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS pipeline_runs (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     started_at  TEXT NOT NULL,
@@ -121,11 +181,32 @@ def connect(path: str) -> sqlite3.Connection:
 
 
 def _upgrade(conn: sqlite3.Connection) -> None:
-    """Add columns that older local databases do not have yet (CREATE TABLE IF NOT EXISTS skips them)."""
+    """Bring older local databases up to date (CREATE TABLE IF NOT EXISTS skips existing tables)."""
     columns = {row[1] for row in conn.execute("PRAGMA table_info(jeepneys)")}
     if "boundary_rate" not in columns:
         conn.execute("ALTER TABLE jeepneys ADD COLUMN boundary_rate REAL NOT NULL DEFAULT 1000")
         conn.commit()
+    users_sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").fetchone()[0]
+    if "'passenger'" not in users_sql:
+        # SQLite cannot change a CHECK constraint, so copy the table into one that allows passengers.
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.executescript('''
+            BEGIN;
+            CREATE TABLE users_new (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name     TEXT NOT NULL,
+                email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                phone         TEXT,
+                role          TEXT NOT NULL CHECK (role IN ('admin', 'operator', 'driver', 'passenger')),
+                password_hash TEXT NOT NULL,
+                created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            INSERT INTO users_new SELECT id, full_name, email, phone, role, password_hash, created_at FROM users;
+            DROP TABLE users;
+            ALTER TABLE users_new RENAME TO users;
+            COMMIT;
+        ''')
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 def get_db() -> sqlite3.Connection:

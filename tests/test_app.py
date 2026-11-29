@@ -15,7 +15,9 @@ from pasada.db import connect
 from pasada.seed import DEMO_PASSWORD, seed
 from pasada.services.external import HolidayService, WeatherService
 
-from .fakes import FakeResponse, FakeSession, FakeXendit
+from pasada.services.routing import PlaceSearch
+
+from .fakes import FakeResponse, FakeRouting, FakeSession, FakeXendit
 
 TODAY = date.today()
 
@@ -38,7 +40,7 @@ def setUpModule():
         "TESTING": True, "SECRET_KEY": "test", "DATABASE": ":memory:", "DB_CONNECTION": conn,
         "RAW_DIR": str(tmp / "raw"), "REJECTS_DIR": str(tmp / "rejects"), "AUTO_SEED": False,
         "XENDIT_WEBHOOK_TOKEN": WEBHOOK_TOKEN,
-    }, weather=weather, holidays=holidays, payments=xendit)
+    }, weather=weather, holidays=holidays, payments=xendit, routing=FakeRouting(), places=PlaceSearch("", enabled=False))
     _shared.update(tmp=tmp, conn=conn, seeded=seeded, app=app, xendit=xendit)
 
 
@@ -336,3 +338,139 @@ class BoundaryPaymentTest(AppTestCase):
         driver_page = self.client_for("driver17@pasada.test").get("/dashboard").get_data(as_text=True)
         self.assertIn("Boundary to pay", driver_page)
         self.assertIn("Test mode", driver_page)
+
+
+PLAZA = {"name": "Dagupan City Plaza", "lat": 16.0433, "lng": 120.3333}
+TAPUAC = {"name": "Tapuac, Dagupan", "lat": 16.0383, "lng": 120.3460}
+LINGAYEN = {"name": "Lingayen town proper", "lat": 16.0218, "lng": 120.2319}
+
+
+class RideBookingTest(AppTestCase):
+    """Passengers book, drivers accept, phones share location, the office watches the live map."""
+
+    def book(self, client, vehicle_type="tricycle", pickup=PLAZA, dropoff=TAPUAC):
+        response = client.post("/api/bookings", json={"pickup": pickup, "dropoff": dropoff, "vehicle_type": vehicle_type})
+        self.assertEqual(response.status_code, 201, response.get_json())
+        return response.get_json()["booking"]
+
+    def test_a_new_passenger_signs_up_on_the_login_page(self):
+        client = self.app.test_client()
+        response = client.post("/?tab=register", data={"action": "register", "role": "passenger", "full_name": "Liza Soriano",
+                                                       "email": "liza.soriano@example.test", "password": "Sakay2026"})
+        self.assertEqual(response.status_code, 302)
+        me = client.get("/api/me").get_json()
+        self.assertEqual(me["user"]["role"], "passenger")
+        self.assertIn("Book a ride", client.get("/dashboard").get_data(as_text=True))
+
+    def test_passengers_cannot_see_trips_boundaries_or_the_live_map(self):
+        passenger = self.client_for("passenger10@pasada.test")
+        for url in ("/api/trips", "/api/boundaries", "/api/vehicles/live"):
+            self.assertEqual(passenger.get(url).status_code, 403, url)
+
+    def test_estimate_gives_a_fare_for_every_vehicle_type(self):
+        passenger = self.client_for("passenger11@pasada.test")
+        data = passenger.post("/api/rides/estimate", json={"pickup": PLAZA, "dropoff": LINGAYEN}).get_json()
+        quotes = {q["vehicle_type"]: q for q in data["quotes"]}
+        self.assertEqual(set(quotes), {"jeepney", "tricycle", "motorcycle", "car"})
+        self.assertFalse(quotes["tricycle"]["available"])             # about 14 km: too far for a tricycle
+        self.assertTrue(quotes["car"]["available"])
+        self.assertGreater(len(data["route"]["path"]), 2)
+
+    def test_bad_places_are_refused(self):
+        passenger = self.client_for("passenger11@pasada.test")
+        manila = {"name": "Manila", "lat": 14.5995, "lng": 120.9842}
+        response = passenger.post("/api/rides/estimate", json={"pickup": manila, "dropoff": PLAZA})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("pickup", response.get_json()["details"])
+        same = passenger.post("/api/rides/estimate", json={"pickup": PLAZA, "dropoff": PLAZA})
+        self.assertIn("dropoff", same.get_json()["details"])
+
+    def test_full_ride_with_gps_tracking(self):
+        passenger = self.client_for("passenger12@pasada.test")
+        booking = self.book(passenger)
+        self.assertEqual((booking["status"], booking["fare"]), ("requested", 40.0))   # about 1.9 km: 30 + 10
+        again = passenger.post("/api/bookings", json={"pickup": PLAZA, "dropoff": TAPUAC, "vehicle_type": "car"})
+        self.assertEqual(again.status_code, 409)                      # one ride at a time
+
+        motor = self.client_for("driver51@pasada.test")               # motorcycle taxi: not this request
+        self.assertNotIn(booking["id"], [r["id"] for r in motor.get("/api/rides/open").get_json()["requests"]])
+        self.assertEqual(motor.post(f"/api/bookings/{booking['id']}/accept").status_code, 403)
+
+        driver = self.client_for("driver42@pasada.test")              # tricycle
+        self.assertIn(booking["id"], [r["id"] for r in driver.get("/api/rides/open").get_json()["requests"]])
+        accepted = driver.post(f"/api/bookings/{booking['id']}/accept").get_json()["booking"]
+        self.assertEqual(accepted["status"], "accepted")
+        self.assertGreater(len(accepted["approach_path"]), 1)
+        self.assertEqual(self.client_for("driver43@pasada.test").post(f"/api/bookings/{booking['id']}/accept").status_code, 409)
+
+        sent = driver.post("/api/vehicles/me/location", json={"lat": 16.0420, "lng": 120.3350, "heading": 140})
+        self.assertEqual(sent.status_code, 200)
+        self.assertEqual(sent.get_json()["booking_id"], booking["id"])
+        seen = passenger.get(f"/api/bookings/{booking['id']}").get_json()["booking"]
+        self.assertEqual(seen["tracking"], "gps")
+        self.assertEqual(seen["vehicle"]["heading"], 140)
+        self.assertEqual(len(seen["trail"]), 1)
+
+        self.assertEqual(driver.post(f"/api/bookings/{booking['id']}/complete").status_code, 409)   # not on board yet
+        self.assertEqual(driver.post(f"/api/bookings/{booking['id']}/start").get_json()["booking"]["status"], "on_trip")
+        done = driver.post(f"/api/bookings/{booking['id']}/complete").get_json()["booking"]
+        self.assertEqual(done["status"], "completed")
+        self.assertEqual(driver.get("/api/vehicles/me").get_json()["vehicle"]["status"], "available")
+
+    def test_location_outside_pangasinan_is_refused(self):
+        driver = self.client_for("driver44@pasada.test")
+        response = driver.post("/api/vehicles/me/location", json={"lat": 14.5995, "lng": 120.9842})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(driver.post("/api/vehicles/me/location", json={"lat": "north"}).status_code, 400)
+
+    def test_passenger_cancels_and_others_cannot_see_the_ride(self):
+        passenger = self.client_for("passenger13@pasada.test")
+        booking = self.book(passenger, "motorcycle")
+        stranger = self.client_for("passenger14@pasada.test")
+        self.assertEqual(stranger.get(f"/api/bookings/{booking['id']}").status_code, 404)
+        self.assertEqual(stranger.post(f"/api/bookings/{booking['id']}/cancel").status_code, 404)
+        cancelled = passenger.post(f"/api/bookings/{booking['id']}/cancel", json={}).get_json()["booking"]
+        self.assertEqual((cancelled["status"], cancelled["cancel_reason"]), ("cancelled", "Cancelled by the passenger"))
+        self.assertEqual(passenger.post(f"/api/bookings/{booking['id']}/cancel").status_code, 409)
+
+    def test_demo_simulation_drives_the_ride_to_the_end(self):
+        from datetime import timedelta
+        from pasada import bookings
+        passenger = self.client_for("passenger15@pasada.test")
+        booking = self.book(passenger, "car", PLAZA, TAPUAC)
+        started = passenger.post(f"/api/bookings/{booking['id']}/simulate").get_json()["booking"]
+        self.assertEqual((started["status"], started["tracking"]), ("accepted", "simulated"))
+        self.assertIsNotNone(started["vehicle"])
+        user = {"id": started["passenger_id"], "role": "passenger"}
+        later = bookings.utcnow() + timedelta(minutes=30)
+        with self.app.app_context():
+            final = bookings.detail(self.conn, booking["id"], user, speedup=8, now=later)
+        self.assertEqual((final["status"], final["phase"]), ("completed", "done"))
+        self.assertAlmostEqual(final["vehicle"]["lat"], TAPUAC["lat"], places=3)
+
+    def test_live_map_admin_sees_all_operator_sees_own(self):
+        admin = self.client_for("admin01@pasada.test").get("/api/vehicles/live").get_json()["vehicles"]
+        self.assertEqual({v["vehicle_type"] for v in admin}, {"jeepney", "tricycle", "motorcycle", "car"})
+        operator = self.client_for("operator01@pasada.test").get("/api/vehicles/live").get_json()["vehicles"]
+        self.assertTrue(operator)
+        self.assertTrue(all(v["vehicle_type"] == "jeepney" for v in operator))
+        self.assertLess(len(operator), len(admin))
+
+    def test_tricycle_driver_cannot_also_get_a_jeepney(self):
+        admin = self.client_for("admin01@pasada.test")
+        driver41 = self.conn.execute("SELECT id FROM users WHERE email = 'driver41@pasada.test'").fetchone()["id"]
+        response = admin.put("/api/jeepneys/40/driver", json={"driver_id": driver41})
+        self.assertEqual(response.status_code, 409)
+
+    def test_ride_pages_render(self):
+        passenger = self.client_for("passenger16@pasada.test")
+        self.assertIn('data-page="book"', passenger.get("/book").get_data(as_text=True))
+        booking = self.book(passenger, "tricycle")
+        page = passenger.get(f"/bookings/{booking['id']}").get_data(as_text=True)
+        self.assertIn('data-page="ride"', page)
+        self.assertIn("maplibre-gl", page)
+        self.assertEqual(passenger.get("/book").status_code, 302)     # a ride is in progress: go to it
+        passenger.post(f"/api/bookings/{booking['id']}/cancel")
+        self.assertIn('data-page="driver"', self.client_for("driver45@pasada.test").get("/rides").get_data(as_text=True))
+        self.assertEqual(self.client_for("driver45@pasada.test").get("/dashboard").status_code, 302)   # straight to /rides
+        self.assertIn('data-page="live"', self.client_for("admin01@pasada.test").get("/live").get_data(as_text=True))

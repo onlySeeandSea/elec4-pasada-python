@@ -31,6 +31,15 @@ class Config:
     XENDIT_SECRET_KEY = os.environ.get("XENDIT_SECRET_KEY", "").strip()
     XENDIT_WEBHOOK_TOKEN = os.environ.get("XENDIT_WEBHOOK_TOKEN", "").strip()   # optional
     XENDIT_API_URL = os.environ.get("XENDIT_API_URL", "https://api.xendit.co")
+    # Maps, routing and place search: free services, no credit card (see README "Maps, routing and live tracking").
+    MAP_STYLE_URL = os.environ.get("MAP_STYLE_URL", "https://tiles.openfreemap.org/styles/liberty")
+    OSRM_URL = os.environ.get("OSRM_URL", "https://routing.openstreetmap.de/routed-car")
+    ORS_API_URL = os.environ.get("ORS_API_URL", "https://api.heigit.org/openrouteservice")
+    ORS_API_KEY = os.environ.get("ORS_API_KEY", "").strip()          # optional free key from account.heigit.org
+    NOMINATIM_URL = os.environ.get("NOMINATIM_URL", "https://nominatim.openstreetmap.org")
+    # Class demos: simulated rides run this many times faster than real time (1 = real speed).
+    SIMULATION_SPEEDUP = float(os.environ.get("SIMULATION_SPEEDUP", "8"))
+    TRACKING_POLL_SECONDS = 3
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     TESTING = False

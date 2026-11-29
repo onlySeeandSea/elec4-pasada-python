@@ -25,17 +25,22 @@
     {% endwith %}
     <nav class="tabs" aria-label="Account">
       <a href="{{ url_for('views.login') }}" {% if tab != 'register' %}aria-current="page"{% endif %}>Log in</a>
-      <a href="{{ url_for('views.login', tab='register') }}" {% if tab == 'register' %}aria-current="page"{% endif %}>New driver account</a>
+      <a href="{{ url_for('views.login', tab='register') }}" {% if tab == 'register' %}aria-current="page"{% endif %}>New account</a>
     </nav>
     {% if tab == 'register' %}
     <form method="post" action="{{ url_for('views.login', tab='register') }}" novalidate>
       <input type="hidden" name="action" value="register">
-      <p class="muted">For drivers. Operator and admin accounts are made by the cooperative office.</p>
+      <fieldset class="choice">
+        <legend>I am a</legend>
+        <label><input type="radio" name="role" value="passenger" {% if form.get('role', 'passenger') == 'passenger' %}checked{% endif %}> Passenger <span class="muted">book tricycles, motorcycle taxis, cars and jeepney special trips</span></label>
+        <label><input type="radio" name="role" value="driver" {% if form.get('role') == 'driver' %}checked{% endif %}> Driver <span class="muted">the office assigns your unit</span></label>
+      </fieldset>
+      <p class="muted">Operator and admin accounts are made by the cooperative office.</p>
       {{ field('full_name', 'Full name', form, errors, attrs='autocomplete="name" required') }}
       {{ field('email', 'Email', form, errors, 'email', attrs='autocomplete="email" required') }}
       {{ field('phone', 'Mobile number', form, errors, 'tel', attrs='placeholder="09181234567"') }}
       {{ field('password', 'Password', {}, errors, 'password', 'At least 8 characters with letters and numbers.', 'autocomplete="new-password" required') }}
-      <button type="submit">Create driver account</button>
+      <button type="submit">Create account</button>
     </form>
     {% else %}
     <form method="post" novalidate>
@@ -47,7 +52,7 @@
     <div class="samples">
       <strong>Sample accounts</strong> <span class="muted">(password Pasada@2026)</span>
       <p style="margin:.5rem 0 0">
-        {% for email, label in [('admin01@pasada.test', 'Admin'), ('operator01@pasada.test', 'Operator'), ('driver01@pasada.test', 'Driver')] %}
+        {% for email, label in [('admin01@pasada.test', 'Admin'), ('operator01@pasada.test', 'Operator'), ('driver01@pasada.test', 'Driver'), ('driver41@pasada.test', 'Tricycle driver'), ('passenger01@pasada.test', 'Passenger')] %}
         <form method="post"><input type="hidden" name="action" value="login"><input type="hidden" name="email" value="{{ email }}"><input type="hidden" name="password" value="Pasada@2026"><button class="quiet small" type="submit">{{ label }}</button></form>
         {% endfor %}
       </p>

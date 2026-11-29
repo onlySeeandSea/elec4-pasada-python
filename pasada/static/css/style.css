@@ -69,7 +69,7 @@ code { font-family: var(--mono); font-size: .88em; background: #e7e9ec; padding:
 .brand { font-family: var(--letter); font-weight: 700; font-size: 1.5rem; color: #fff; text-decoration: none; letter-spacing: .02em; }
 .brand span { color: #f0a7ac; }
 .topbar nav { display: flex; gap: .2rem; flex-wrap: wrap; }
-.topbar nav a { color: var(--chrome); text-decoration: none; padding: .4rem .65rem; border-radius: 4px; }
+.topbar nav a { color: var(--chrome); text-decoration: none; padding: .4rem .55rem; border-radius: 4px; }
 .topbar nav a:hover { background: #33373e; }
 .topbar nav a[aria-current="page"] { background: #fff; color: var(--sign-blue); font-weight: 600; }
 .topbar .who { margin-left: auto; display: flex; align-items: center; gap: .75rem; font-size: .9rem; }
@@ -203,3 +203,103 @@ td.wrap { white-space: normal; }
 .boundary-list form { margin: 0; }
 td.actions form { margin: 0; }
 .figures dd.bad { color: var(--sign-red); }
+
+/* ---------- Rides: booking, live tracking, driver console, live map ---------- */
+.ride-layout { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.ride-panel { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1.2rem; }
+.ride-panel h1 { font-size: 1.9rem; margin-bottom: .35rem; }
+.ride-panel h2 { font-size: 1.2rem; margin-top: 1.4rem; }
+.map-wrap { position: sticky; top: 1rem; }
+.map { height: calc(100vh - 7.5rem); min-height: 460px; border-radius: 8px; border: 1px solid var(--line); background: #e8ebe6; overflow: hidden; }
+.map.map-failed { display: grid; place-items: center; min-height: 220px; height: 220px; }
+.map-fallback { margin: .5rem 0 0; color: var(--amber); font-weight: 600; }
+.fine-print { font-size: .82rem; color: var(--muted); margin: .8rem 0 0; }
+.link-button { background: none; border: 0; color: var(--sign-blue); padding: 0; font: inherit; font-size: .9rem; text-decoration: underline; cursor: pointer; }
+.link-button:hover { background: none; color: var(--sign-blue-dark); }
+
+.place-field { margin-bottom: .9rem; }
+.place-field label { display: flex; align-items: center; gap: .45rem; font-weight: 600; margin-bottom: .25rem; }
+.place-row { display: flex; gap: .4rem; }
+.place-row input { flex: 1; min-width: 0; }
+.dot { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px currentColor; flex: none; }
+.dot.pickup { background: var(--sign-blue); color: var(--sign-blue); }
+.dot.dropoff { background: var(--sign-red); color: var(--sign-red); }
+.search-results { list-style: none; margin: -.4rem 0 .9rem; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: #fafbfc; }
+.search-results li { padding: .25rem 0; display: flex; justify-content: space-between; gap: .5rem; }
+.search-results small { color: var(--muted); white-space: nowrap; }
+.pax { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
+.pax input { width: 5rem; }
+
+.quotes { margin-top: 1rem; }
+.quote-list { border: 0; padding: 0; margin: 0; display: grid; gap: .45rem; }
+.quote { display: grid; grid-template-columns: auto 2.6rem 1fr auto; align-items: center; gap: .6rem; padding: .5rem .7rem;
+  border: 1.5px solid var(--line); border-radius: 8px; cursor: pointer; font-weight: 600; margin: 0; }
+.quote:has(input:checked) { border-color: var(--sign-blue); background: #eef2fb; }
+.quote.off { opacity: .55; cursor: not-allowed; }
+.quote input { margin: 0; }
+.quote-icon svg { width: 2.4rem; height: 2.4rem; display: block; }
+.quote-name small { display: block; font-weight: 400; color: var(--muted); font-size: .82rem; }
+.quote-fare { font-family: var(--letter); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.route-note { font-size: .85rem; margin: .7rem 0 .4rem; }
+.book-button { width: 100%; padding: .75rem; font-size: 1.05rem; margin-top: .3rem; }
+.book-button:disabled { background: var(--chrome); border-color: var(--chrome); color: var(--muted); cursor: not-allowed; }
+
+.ride-kind { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-weight: 600; margin: 0 0 .4rem; }
+.vehicle-chip svg { width: 1.6rem; height: 1.6rem; display: block; }
+.steps-line { list-style: none; padding: 0; margin: 1rem 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: .3rem; counter-reset: step; }
+.steps-line li { font-size: .78rem; color: var(--muted); padding-top: .55rem; border-top: 4px solid var(--line); }
+.steps-line li.done { border-color: var(--sign-blue); color: var(--text); }
+.steps-line li.current { border-color: var(--sign-red); color: var(--text); font-weight: 700; }
+.steps-line.cancelled li { border-color: var(--line); color: var(--muted); text-decoration: line-through; }
+.trip-facts { margin: 0; display: grid; gap: .5rem; }
+.trip-facts div { display: grid; grid-template-columns: 6.5rem 1fr; gap: .5rem; }
+.trip-facts dt { color: var(--muted); display: flex; align-items: center; gap: .35rem; }
+.trip-facts dd { margin: 0; font-weight: 600; }
+.ride-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.1rem; }
+.ride-actions [hidden] { display: none; }
+.status-switch { display: flex; align-items: center; gap: .4rem; margin: .8rem 0; }
+.plate.big { font-size: 1.1rem; }
+.request-list, .history-list { list-style: none; padding: 0; margin: 0; }
+.request-list li, .history-list li { padding: .6rem 0; border-bottom: 1px solid var(--line); }
+.request { display: flex; justify-content: space-between; gap: .75rem; align-items: center; }
+.request-actions { display: flex; gap: .6rem; align-items: center; white-space: nowrap; }
+.current-ride { margin-top: 1rem; background: #f6f8fd; }
+.tag.requested { background: #fdf4e6; color: var(--amber); }
+.tag.accepted, .tag.on_trip, .tag.busy { background: #e6ebf6; color: var(--sign-blue); }
+.tag.completed, .tag.available { background: #e4f1e8; color: var(--ok); }
+.tag.cancelled { background: #fbeeee; color: var(--sign-red); }
+.type-filter { display: grid; gap: .3rem; margin: .8rem 0; }
+.type-filter label { display: flex; align-items: center; gap: .45rem; font-weight: 500; margin: 0; }
+.type-filter input { width: auto; margin: 0; }
+.type-filter .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.figures.compact { grid-template-columns: repeat(3, 1fr); }
+.figures.compact div { padding: .6rem .8rem; }
+.figures.compact dd { font-size: 1.4rem; }
+.choice { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .8rem .7rem; margin: 0 0 .8rem; }
+.choice label { display: block; font-weight: 600; margin: .3rem 0 0; }
+.choice .muted { font-weight: 400; font-size: .85rem; }
+.ride-now { border-left: 4px solid var(--sign-blue); }
+
+/* Map pins and vehicles */
+.pin { width: 20px; height: 20px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); cursor: grab; }
+.pin.pickup { background: var(--sign-blue); }
+.pin.dropoff { background: var(--sign-red); border-radius: 4px; }
+.vehicle-marker { width: 40px; height: 40px; position: relative; }
+.vehicle-marker.clickable { cursor: pointer; }
+.vm-body { width: 40px; height: 40px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); will-change: transform; }
+.vm-body svg { width: 100%; height: 100%; display: block; }
+.vm-label { position: absolute; top: 37px; left: 50%; transform: translateX(-50%); background: #fff; color: var(--text);
+  border: 1px solid var(--asphalt); border-radius: 3px; font: 600 10px/1.3 var(--mono); padding: 0 3px; white-space: nowrap; }
+.vm-halo { position: absolute; inset: 2px; border-radius: 50%; }
+.vehicle-marker[data-state="busy"] .vm-halo { background: rgba(29, 63, 143, .18); }
+.vehicle-marker[data-state="available"] .vm-halo { background: rgba(31, 107, 58, .22); animation: halo 2.4s ease-out infinite; }
+.vehicle-marker[data-state="offline"] { opacity: .45; }
+.vehicle-marker[data-state="offline"] .vm-label { display: none; }
+@keyframes halo { 0% { transform: scale(.7); opacity: .9; } 100% { transform: scale(1.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .vehicle-marker[data-state="available"] .vm-halo { animation: none; } }
+
+@media (max-width: 860px) {
+  .ride-layout { grid-template-columns: 1fr; }
+  .map-wrap { position: static; order: -1; }
+  .map { height: 52vh; min-height: 300px; }
+}

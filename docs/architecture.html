@@ -121,7 +121,7 @@ footer { font-size: .8rem; color: var(--ink-2); }
       <button class="theme" type="button" id="theme">Switch to dark mode</button>
     </div>
     <h1>Pasada System Architecture</h1>
-    <p>Pasada keeps trip logs and fares for a jeepney cooperative in Pangasinan. Drivers log trips, operators watch their own units, and the office imports the CSV logs uploaded from drivers' phones through a seven-stage data pipeline, then checks which trips collected less than the expected fare. It is a Python Flask app with SQLite, Jinja pages and inline SVG charts. Open-Meteo supplies rainfall and Nager.Date supplies Philippine holidays. Drivers can pay the day's boundary online through Xendit in test mode.</p>
+    <p>Pasada keeps trip logs and fares for a jeepney cooperative in Pangasinan. Drivers log trips, operators watch their own units, and the office imports the CSV logs uploaded from drivers' phones through a seven-stage data pipeline, then checks which trips collected less than the expected fare. It is a Python Flask app with SQLite, Jinja pages and inline SVG charts. Open-Meteo supplies rainfall and Nager.Date supplies Philippine holidays. Drivers can pay the day's boundary online through Xendit in test mode. Passengers book a jeepney special trip, tricycle, motorcycle taxi or car on a live map: OSRM routes the trip, the driver's phone shares its position, and the page animates the vehicle along the road.</p>
     <div class="statuses" aria-label="Status legend">
       <span class="pill"><span class="dot s-live"></span><b>Live</b> built and running</span>
       <span class="pill"><span class="dot s-inactive"></span><b>Inactive</b> set up, not switched on</span>
@@ -144,7 +144,8 @@ footer { font-size: .8rem; color: var(--ink-2); }
         <div class="layer-body">
           <div class="chip c-user"><strong><span class="dot s-live"></span>Admin (cooperative office)</strong><span>20 sample accounts</span></div>
           <div class="chip c-user"><strong><span class="dot s-live"></span>Operator (jeepney owner)</strong><span>20 sample accounts · 2 units each</span></div>
-          <div class="chip c-user"><strong><span class="dot s-live"></span>Driver</strong><span>40 sample accounts · self sign-up · pays boundary online</span></div>
+          <div class="chip c-user"><strong><span class="dot s-live"></span>Driver</strong><span>70 sample accounts · jeepney, tricycle, motorcycle taxi, car · shares GPS</span></div>
+          <div class="chip c-user"><strong><span class="dot s-live"></span>Passenger</strong><span>20 sample accounts · self sign-up · books and tracks rides</span></div>
         </div>
       </div>
       <div class="connector"><div></div><div>HTTPS · HTML pages and forms · JSON over /api · session cookie</div></div>
@@ -155,6 +156,7 @@ footer { font-size: .8rem; color: var(--ink-2); }
           <div class="chip c-host"><strong><span class="dot s-inactive"></span>Railway</strong><span>Procfile ready · not deployed</span></div>
           <div class="chip c-host"><strong><span class="dot s-live"></span>Flask development server</strong><span>python app.py · localhost:5000</span></div>
           <div class="chip c-ext"><strong><span class="dot s-live"></span>Mermaid (jsDelivr CDN)</strong><span>pipeline diagram · plain fallback offline</span></div>
+          <div class="chip c-ext"><strong><span class="dot s-live"></span>MapLibre GL JS (unpkg CDN)</strong><span>map library · list-only fallback offline</span></div>
         </div>
       </div>
       <div class="connector"><div></div><div>Flask renders Jinja templates · static/ for CSS and JS</div></div>
@@ -165,6 +167,8 @@ footer { font-size: .8rem; color: var(--ink-2); }
           <div class="chip c-front"><strong><span class="dot s-live"></span>Dashboard and charts</strong><span>dashboard.html · inline SVG · static/js/charts.js</span></div>
           <div class="chip c-front"><strong><span class="dot s-live"></span>Driver page</strong><span>driver.html · log a trip · boundary to pay</span></div>
           <div class="chip c-front"><strong><span class="dot s-live"></span>Boundary page</strong><span>boundaries.html · Pay boundary online · Check payment</span></div>
+          <div class="chip c-front"><strong><span class="dot s-live"></span>Book a ride</strong><span>book.html · fares for 4 vehicle types · tap the map</span></div>
+          <div class="chip c-front"><strong><span class="dot s-live"></span>Ride tracking and live map</strong><span>ride.html · rides.html · live.html · static/js/rides.js animation</span></div>
           <div class="chip c-front"><strong><span class="dot s-live"></span>Trips, routes, jeepneys, accounts</strong><span>trips.html · routes.html · jeepneys.html · accounts.html</span></div>
           <div class="chip c-front"><strong><span class="dot s-live"></span>Fare table</strong><span>fares.html · public</span></div>
           <div class="chip c-front"><strong><span class="dot s-live"></span>Pipeline page</strong><span>pipeline.html · Mermaid</span></div>
@@ -176,11 +180,13 @@ footer { font-size: .8rem; color: var(--ink-2); }
         <div class="layer-body">
           <div class="chip c-back"><strong><span class="dot s-live"></span>App factory</strong><span>pasada/__init__.py · create_app()</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>Pages blueprint</strong><span>pasada/views.py</span></div>
-          <div class="chip c-back"><strong><span class="dot s-live"></span>REST API blueprint</strong><span>pasada/api.py · 24 endpoints</span></div>
+          <div class="chip c-back"><strong><span class="dot s-live"></span>REST API blueprint</strong><span>pasada/api.py · 39 endpoints</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>Login and role decorators</strong><span>pasada/auth.py</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>Rules</strong><span>fares.py · validation.py</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>External API clients</strong><span>services/external.py · WeatherService · HolidayService</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>Boundary payments</strong><span>boundary_payments.py · services/payments.py · XenditClient</span></div>
+          <div class="chip c-back"><strong><span class="dot s-live"></span>Rides and tracking</strong><span>bookings.py · rides.py (fares, simulation) · geo.py</span></div>
+          <div class="chip c-back"><strong><span class="dot s-live"></span>Routing and place search</strong><span>services/routing.py · RoutingService · PlaceSearch · 1 request/s throttle</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>All SQL</strong><span>repository.py</span></div>
           <div class="chip c-back"><strong><span class="dot s-live"></span>Data pipeline</strong><span>pipeline/base.py · stages.py · runner.py</span></div>
         </div>
@@ -195,6 +201,9 @@ footer { font-size: .8rem; color: var(--ink-2); }
           <div class="chip c-data"><strong><span class="dot s-live"></span>trips</strong><span>about 900 rows</span></div>
           <div class="chip c-data"><strong><span class="dot s-live"></span>boundaries</strong><span>about 370 rows · one per jeepney per day · BR- receipts</span></div>
           <div class="chip c-data"><strong><span class="dot s-live"></span>online_payments</strong><span>one row per Xendit checkout</span></div>
+          <div class="chip c-data"><strong><span class="dot s-live"></span>vehicles</strong><span>70 rows · type, status, last position</span></div>
+          <div class="chip c-data"><strong><span class="dot s-live"></span>bookings</strong><span>30+ rows · route path, fare, tracking</span></div>
+          <div class="chip c-data"><strong><span class="dot s-live"></span>trail_points</strong><span>GPS points during a ride</span></div>
           <div class="chip c-data"><strong><span class="dot s-live"></span>pipeline_runs</strong><span>one row per run</span></div>
           <div class="chip c-data"><strong><span class="dot s-live"></span>data/raw/</strong><span>CSV trip logs by month and week</span></div>
           <div class="chip c-data"><strong><span class="dot s-live"></span>data/rejects/</strong><span>run-N-rejects.csv</span></div>
@@ -209,6 +218,11 @@ footer { font-size: .8rem; color: var(--ink-2); }
           <div class="chip c-ext"><strong><span class="dot s-sim"></span>Phone uploads</strong><span>sample CSV files written by the seed script</span></div>
           <div class="chip c-ext"><strong><span class="dot s-live"></span>Xendit Invoices (test mode)</strong><span>api.xendit.co/v2/invoices · GCash, Maya, QR Ph, cards · no real money</span></div>
           <div class="chip c-ext"><strong><span class="dot s-inactive"></span>Xendit webhook</strong><span>/api/webhooks/xendit · optional · Pasada confirms on return</span></div>
+          <div class="chip c-ext"><strong><span class="dot s-live"></span>OpenFreeMap tiles</strong><span>tiles.openfreemap.org · OpenStreetMap data · no key</span></div>
+          <div class="chip c-ext"><strong><span class="dot s-live"></span>OSRM routing (FOSSGIS)</strong><span>routing.openstreetmap.de · no key · 1 request/s · cached</span></div>
+          <div class="chip c-ext"><strong><span class="dot s-inactive"></span>OpenRouteService</strong><span>api.heigit.org · free key · used first when ORS_API_KEY is set</span></div>
+          <div class="chip c-ext"><strong><span class="dot s-live"></span>Nominatim place search</strong><span>nominatim.openstreetmap.org · 1 request/s · on submit only</span></div>
+          <div class="chip c-ext"><strong><span class="dot s-live"></span>Phone GPS</strong><span>browser Geolocation API · POST every 4 s while sharing</span></div>
         </div>
       </div>
     </div>
@@ -294,6 +308,17 @@ footer { font-size: .8rem; color: var(--ink-2); }
           <li><p>If the driver closed the tab, <b>Check payment</b> asks Xendit again. On the free plan a restart clears the database, so make the demo payment after the last restart.</p></li>
         </ol>
       </div>
+      <div class="card wide">
+        <h3>A passenger books a tricycle and watches it arrive</h3>
+        <ol class="steps">
+          <li><p>The passenger picks a pickup and a drop-off (landmark list, Nominatim search or a tap on the map). <code>POST /api/rides/estimate</code> asks OSRM for the road route once and returns a sample fare for all four vehicle types.</p></li>
+          <li><p><code>POST /api/bookings</code> saves the request with its route path. Tricycle drivers within 15 km see it in <code>GET /api/rides/open</code>.</p></li>
+          <li><p>A driver accepts: <code>bookings.accept()</code> routes the driver to the pickup and marks the vehicle busy. (In class, <b>Demo: let a sample driver accept</b> does this with the nearest sample driver and simulates the drive.)</p></li>
+          <li><p>While the driver shares location, the phone sends <code>POST /api/vehicles/me/location</code> every 4 seconds; Pasada stores the position and the trail and works out how far along the route it is.</p></li>
+          <li><p>The passenger's page asks <code>GET /api/bookings/&lt;id&gt;</code> every 3 seconds; <code>rides.js</code> glides the tricycle icon along the road to the new spot, turns it to face the road and greys out the part already driven.</p></li>
+          <li><p>The driver taps <b>Passenger is on board</b>, then <b>Complete ride</b>; the vehicle becomes available again and the passenger pays the fare in cash.</p></li>
+        </ol>
+      </div>
     </div>
   </section>
 
@@ -303,6 +328,7 @@ footer { font-size: .8rem; color: var(--ink-2); }
       <span>These are marked Inactive or Simulated above, or are not on the diagram:</span>
       <ul>
                 <li>Real uploads from drivers' phones; the sample CSV files stand in for them.</li>
+        <li>Push notifications and in-app chat for rides; ride fares are paid in cash, not online yet. Location sharing works only while the driver's page is open (a browser cannot send GPS in the background).</li>
         <li>Live (real money) payments and payouts to operators: Xendit runs in test mode only. The optional webhook is not pointed at Pasada, because Xendit allows one invoice webhook per account.</li>
         <li>Automatic deploys on every push: Render deploys a public repository URL only when you press Manual Deploy; connecting the GitHub account turns on auto-deploy.</li>
         <li>A hosted database, so data survives restarts on the free plan.</li>

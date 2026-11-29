@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Live map{% endblock %}
+{% block head %}{% include "_map_assets.html" %}{% endblock %}
+{% block content %}
+<div class="ride-layout live" id="rides-app" data-page="live" data-live-url="{{ url_for('api.live_vehicles') }}"
+     data-ride-url="{{ url_for('views.ride', booking_id=0) }}">
+  <section class="ride-panel" aria-label="Vehicles and rides">
+    <h1>Live map</h1>
+    <p class="muted">{{ 'Every unit in the cooperative' if g.user.role == 'admin' else 'Your units' }}, updated every few seconds. Moving icons are on a ride.</p>
+    <div class="type-filter" role="group" aria-label="Show vehicle types">
+      {% for key, t in map.types.items() %}
+      <label><input type="checkbox" value="{{ key }}" checked><span class="vehicle-chip" data-type="{{ key }}"></span>{{ t.label.split(' (')[0] }} <span class="count" data-count="{{ key }}">0</span></label>
+      {% endfor %}
+    </div>
+    <dl class="figures compact">
+      <div><dt>Available</dt><dd id="n-available">0</dd></div>
+      <div><dt>On a ride</dt><dd id="n-busy">0</dd></div>
+      <div><dt>Offline</dt><dd id="n-offline">0</dd></div>
+    </dl>
+    <h2>Rides in progress</h2>
+    <ul class="request-list" id="active-rides" aria-live="polite">
+      {% for r in active %}
+      <li><a href="{{ url_for('views.ride', booking_id=r.id) }}">#{{ r.id }} {{ r.label }}</a> · {{ r.pickup_name }} → {{ r.dropoff_name }} <span class="tag {{ r.status }}">{{ r.status|replace('_', ' ') }}</span></li>
+      {% else %}
+      <li class="muted">No rides right now. Book one as a passenger (passenger01) to watch it here.</li>
+      {% endfor %}
+    </ul>
+  </section>
+  <div class="map-wrap">
+    <div id="map" class="map" role="region" aria-label="Live map of vehicles"></div>
+    <p class="map-fallback" hidden>The map could not load.</p>
+  </div>
+</div>
+{% endblock %}

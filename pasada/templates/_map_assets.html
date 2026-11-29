@@ -1,0 +1,5 @@
+{# Map library and settings shared by the booking, tracking, driver and live-map pages. #}
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.23.0/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.23.0/dist/maplibre-gl.js" defer></script>
+<script id="map-settings" type="application/json">{{ map | tojson }}</script>
+<script src="{{ url_for('static', filename='js/rides.js') }}" defer></script>

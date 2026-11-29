@@ -2,7 +2,7 @@
 
 Trip logs, fares and short-collection checks for a jeepney cooperative in Pangasinan. **Sample project for ELEC 4 (Python)**, built as a model of what a finished group project should include.
 
-> Case study (made up): the *Kapatiran Jeepney Transport Cooperative* runs 40 jeepneys on 21 routes out of Dagupan City. Drivers report trips on paper, so operators only learn on boundary day that a unit came up short, and nobody can say which routes lose riders when it rains. Pasada lets drivers log each trip, imports the CSV logs uploaded from their phones through a data pipeline, and shows the office what each route earns. Drivers can also pay the day's boundary online through Xendit (test mode).
+> Case study (made up): the *Kapatiran Jeepney Transport Cooperative* runs 40 jeepneys on 21 routes out of Dagupan City. Drivers report trips on paper, so operators only learn on boundary day that a unit came up short, and nobody can say which routes lose riders when it rains. Pasada lets drivers log each trip, imports the CSV logs uploaded from their phones through a data pipeline, and shows the office what each route earns. Drivers can also pay the day's boundary online through Xendit (test mode), and passengers can book a jeepney special trip, a tricycle, a motorcycle taxi or a car and watch it come to them on a live map.
 
 **Live demo:** https://pasada-xn51.onrender.com (Render free plan; the first visit after it sleeps takes about a minute) · **Architecture:** https://pasada-xn51.onrender.com/architecture
 
@@ -29,8 +29,9 @@ All names, plates and numbers are invented. The fare rule is a sample for the cl
 15. [AI slop: before and after](#ai-slop-before-and-after)
 16. [Deployment](#deployment-free-tier)
 17. [Online boundary payment (Xendit, test mode)](#online-boundary-payment-xendit-test-mode)
-18. [Security notes](#security-notes)
-19. [Contributors](#contributors)
+18. [Maps, routing, booking and live tracking](#maps-routing-booking-and-live-tracking)
+19. [Security notes](#security-notes)
+20. [Contributors](#contributors)
 
 ---
 
@@ -38,12 +39,13 @@ All names, plates and numbers are invented. The fare rule is a sample for the cl
 
 | Role | Can do |
 |---|---|
-| **Admin** (cooperative office) | Dashboard for all routes, add and suspend routes, assign drivers to jeepneys, run the data pipeline, create accounts, see every boundary and online payment |
-| **Operator** (jeepney owner) | Dashboard, trips and boundaries for their own units only |
-| **Driver** | Sign up, see their jeepney and fare, log trips, see their own trips, pay the boundary online (GCash, Maya, QR Ph or card, test mode) |
+| **Admin** (cooperative office) | Live map of every unit, dashboard for all routes, add and suspend routes, assign drivers to jeepneys, run the data pipeline, create accounts, see every boundary and online payment |
+| **Operator** (jeepney owner) | Dashboard, trips, boundaries and a live map of their own units only |
+| **Driver** | Sign up, see their jeepney and fare, log trips, see their own trips, pay the boundary online (GCash, Maya, QR Ph or card, test mode); go available, accept ride requests, share their phone's location during a ride |
+| **Passenger** | Sign up, book a ride (jeepney special trip, tricycle, motorcycle taxi or car) with a fare quote for each, track the vehicle live on the map, cancel, see past rides |
 | Everyone | Fare table and fare checker (`/fares`) |
 
-Pages: `/` (log in / sign up), `/dashboard`, `/trips`, `/boundaries`, `/jeepneys`, `/routes`, `/fares`, `/pipeline`, `/accounts`, `/architecture`, `/compare`.
+Pages: `/` (log in / sign up), `/dashboard`, `/book`, `/bookings/<id>`, `/rides`, `/live`, `/trips`, `/boundaries`, `/jeepneys`, `/routes`, `/fares`, `/pipeline`, `/accounts`, `/architecture`, `/compare`.
 
 ## Tech stack
 
@@ -54,6 +56,8 @@ Pages: `/` (log in / sign up), `/dashboard`, `/trips`, `/boundaries`, `/jeepneys
 | Database | SQLite through the built-in `sqlite3` module |
 | HTTP client | `requests` (Open-Meteo, Nager.Date and Xendit) |
 | Online payment | Xendit Invoices API, **test mode** (GCash, Maya, QR Ph, cards) |
+| Maps | MapLibre GL JS with OpenFreeMap tiles (OpenStreetMap data): free, no key |
+| Routing and place search | OSRM (FOSSGIS server), optional OpenRouteService key, Nominatim: free, no credit card |
 | Settings | `python-dotenv` reads `.env` |
 | Passwords | Werkzeug `generate_password_hash` (scrypt, salted) |
 | Tests | built-in `unittest` |
@@ -133,12 +137,16 @@ The first start (or `python scripts/seed.py`) creates:
 |---|---|---|
 | users: **admin** | **20** | `admin01@pasada.test` … `admin20@pasada.test` |
 | users: **operator** | **20** | `operator01@pasada.test` … `operator20@pasada.test`, 2 jeepneys each |
-| users: **driver** | **40** | `driver01@pasada.test` … `driver40@pasada.test`; drivers 37 to 40 have no jeepney yet |
+| users: **driver** | **70** | `driver01` … `driver40` drive jeepneys (37 to 40 have none yet); `driver41` … `driver50` tricycles, `driver51` … `driver60` motorcycle taxis, `driver61` … `driver70` cars |
+| users: **passenger** | **20** | `passenger01@pasada.test` … `passenger20@pasada.test` |
 | routes | 22 | 21 active out of Dagupan City, 1 suspended |
 | jeepneys | 40 | 36 with a driver |
 | trips | about 900 | 12 days of trips, with rain on 3 days and about 8% short collections |
 | boundaries | about 370 | one per jeepney per working day; ₱900 to ₱1,300 a day by seat count; the last 3 days are unpaid (about 90 rows), older ones were paid in cash |
 | online_payments | 0 | filled when a driver pays online |
+| vehicles | 70 | the 40 jeepneys (for special trips) plus 10 tricycles, 10 motorcycle taxis and 10 cars, parked around Dagupan, Calasiao, Mangaldan, Binmaley, Lingayen and San Carlos |
+| bookings | 30 | past rides of the passengers (27 completed, 3 cancelled); new ones are added as passengers book |
+| trail_points | 0 | GPS points drivers' phones send during a ride |
 | raw CSV files | 6 | the last 2 days, in `data/raw/YYYY-MM/week-N/`, for the pipeline to import |
 
 **Every sample account uses the password `Pasada@2026`.** The data is the same every time, so these always work:
@@ -152,24 +160,30 @@ The first start (or `python scripts/seed.py`) creates:
 | Driver | driver01@pasada.test | Boyet Muñoz | Hataw Express, Dagupan to Tapuac |
 | Driver | driver02@pasada.test | Shiela Ramos | |
 | Driver | driver40@pasada.test | | no jeepney yet (use for the "assign driver" demo) |
+| Driver | driver41@pasada.test | Jaypee Sison | tricycle TR-1581, Pantal TODA #01 |
+| Driver | driver51@pasada.test | Jomar Bautista | motorcycle taxi MC-4499 |
+| Driver | driver61@pasada.test | Boyet Rosario | car APA 278 |
+| Passenger | passenger01@pasada.test | Jaypee Zarate | |
 
-The login page has **Admin / Operator / Driver** buttons that sign in with these.
+The login page has **Admin / Operator / Driver / Tricycle driver / Passenger** buttons that sign in with these.
 
 `python scripts/seed.py` wipes the database and loads it again. `python scripts/seed.py --new-raw` also rewrites the CSV logs with today's dates.
 
 ## Live demo checklist (presentation day)
 
-1. `pip list` and `python -m unittest`: all 79 tests pass.
+1. `pip list` and `python -m unittest`: all 109 tests pass.
 2. `python app.py` (or open the deployed URL).
 3. **Old users:** log in as `admin01`, `operator01` and `driver01`; show that each sees different pages and data.
-4. **New user:** on the login page choose **New driver account** and register someone the panel names. Show the "waiting for a jeepney" page.
+4. **New user:** on the login page choose **New account**, pick **Driver**, and register someone the panel names. Show the "waiting for a jeepney" page.
 5. **Wrong input:** a short password, a duplicate email, a trip with negative passengers.
 6. As **admin**: on **Jeepneys**, assign the new driver to a unit without a driver.
 7. Log in as the new driver and **log a trip**. Enter a low amount and show the "more than 10% below" warning.
 8. As **admin**: open **Pipeline**, press **Run pipeline now**, explain the diagram, the 7 rows set aside and why. Press it again: 0 new trips (no duplicates).
 9. `python scripts/run_pipeline.py` then `python -m http.server 8000 --directory docs` to show the static report.
 10. **Online boundary payment:** log in as `driver01`, press **Pay boundary online** on a day, choose GCash on Xendit's test checkout, then **Proceed to Pay**. Pasada comes back with "Boundary paid. Receipt BR-…". Log in as `operator01` and show the day as paid.
-11. Open `/architecture`.
+11. **Book and track a ride:** log in as `passenger01`, open **Book a ride**, choose Dagupan City Plaza and Calasiao, compare the four fares, book a tricycle, then press **Demo: let a sample driver accept**. Watch the tricycle drive to the pickup and on to Calasiao. In another browser log in as `admin01` and open **Live map**.
+12. **Real GPS:** on a phone, log in as `driver41`, set **Available**, press **Share my location**, and accept a ride a passenger books; the passenger's map follows the phone.
+13. Open `/architecture`.
 
 ## The data pipeline
 
@@ -238,6 +252,21 @@ JSON everywhere. Log in through `/api/auth/login`; the session cookie is then se
 | POST | `/api/pipeline/run` | admin | runs the pipeline |
 | GET | `/api/pipeline/runs` | admin | last 10 runs |
 | GET | `/api/holidays/<year>` | anyone | PH holidays |
+| GET | `/api/places?q=` | signed in | landmarks, then OpenStreetMap (Nominatim); call on submit only |
+| POST | `/api/rides/estimate` | signed in | `{pickup, dropoff, passengers?}` → road route and a fare for every vehicle type |
+| GET | `/api/bookings` | signed in | `?status=active`; passengers see theirs, drivers theirs, operators their units', admins all |
+| POST | `/api/bookings` | passenger | `{pickup, dropoff, vehicle_type, passengers?}`; one active ride at a time (409) |
+| GET | `/api/bookings/<id>` | involved users | status, route, vehicle position, progress along the route |
+| POST | `/api/bookings/<id>/accept` | driver | same vehicle type only; works out the route to the pickup |
+| POST | `/api/bookings/<id>/start` | assigned driver | passenger on board |
+| POST | `/api/bookings/<id>/complete` | assigned driver | |
+| POST | `/api/bookings/<id>/cancel` | passenger, driver, admin | before the trip starts |
+| POST | `/api/bookings/<id>/simulate` | passenger, admin, driver | class demo: a sample driver accepts and the server drives the route |
+| GET | `/api/rides/open` | driver | requests for their vehicle type, nearest pickup first, within 15 km |
+| GET | `/api/vehicles/me` | driver | |
+| PUT | `/api/vehicles/me/status` | driver | `{status}`: available or offline |
+| POST | `/api/vehicles/me/location` | driver | `{lat, lng, heading?}` from the phone; Pangasinan only |
+| GET | `/api/vehicles/live` | admin, operator | every unit's position and the rides in progress |
 | GET | `/api/boundaries` | signed in | `?status=unpaid&limit=`; scoped by role, with totals |
 | GET | `/api/payments/online/status` | signed in | is Xendit set up, and in which mode |
 | POST | `/api/boundaries/<id>/pay-online` | driver | creates a Xendit test invoice; returns `checkout_url` (reuses an open one) |
@@ -260,7 +289,7 @@ Both are free, need no key, and are listed on free-apis.github.io.
 
 Code: `pasada/services/external.py`. Both services take a `session` argument, so tests pass a fake one and never use the internet.
 
-Payments use a third API, Xendit (test mode, needs a key): see [Online boundary payment](#online-boundary-payment-xendit-test-mode).
+Payments use a third API, Xendit (test mode, needs a key): see [Online boundary payment](#online-boundary-payment-xendit-test-mode). Maps, routing and place search are in [Maps, routing, booking and live tracking](#maps-routing-booking-and-live-tracking).
 
 ## Testing (unittest)
 
@@ -270,7 +299,7 @@ python -m unittest -v         # one line per test
 python -m unittest tests.test_pipeline
 ```
 
-79 tests (see `docs/test-results.txt`):
+109 tests (see `docs/test-results.txt`):
 
 | File | Covers |
 |---|---|
@@ -279,7 +308,8 @@ python -m unittest tests.test_pipeline
 | `tests/test_external.py` | both APIs with fake sessions: success, caching, HTTP errors, offline |
 | `tests/test_pipeline.py` | recursion over nested folders, each stage, inheritance, a full run, running twice, offline run, failed run |
 | `tests/test_payments.py` | Xendit client with a fake session: key checks, invoice create and read, errors, callback token |
-| `tests/test_app.py` | the Flask app with the full sample data: 20+ users per role, login per role, new sign-up, roles, trips, admin actions, pipeline API, public endpoints, boundary payment from checkout to receipt |
+| `tests/test_rides.py` | distances, headings and positions along a route; sample fares; the trip simulation; OSRM, OpenRouteService and Nominatim with fake sessions, fallbacks, cache and the 1-request-per-second throttle |
+| `tests/test_app.py` | the Flask app with the full sample data: 20+ users per role, login per role, new sign-up, roles, trips, admin actions, pipeline API, public endpoints, boundary payment from checkout to receipt, a booked ride from request to completed with GPS updates, cancelling, a simulated ride, who may see which ride, the live map |
 
 ## Project structure
 
@@ -298,6 +328,10 @@ pasada/
 │  ├─ validation.py         input checks, ValidationError
 │  ├─ seed.py               sample data
 │  ├─ boundary_payments.py  start a checkout, confirm a payment
+│  ├─ bookings.py           book, accept, track, cancel rides (database side)
+│  ├─ rides.py              vehicle types, sample fares, trip simulation
+│  ├─ geo.py                distances, headings, points along a route
+│  ├─ services/routing.py   OSRM, OpenRouteService, Nominatim
 │  ├─ services/external.py  Open-Meteo, Nager.Date
 │  ├─ services/payments.py  Xendit client (test mode)
 │  ├─ pipeline/             base.py, stages.py, runner.py
@@ -325,7 +359,8 @@ pasada/
 | Files (csv, pathlib) | pipeline input and rejects file |
 | Recursion | `find_csv_files()` |
 | Custom exceptions | `ValidationError`, `PipelineError` → `StageFailed`, `RowRejected`, `ExternalServiceError`, `PaymentError`, `CheckoutRefused` |
-| Classes, inheritance, dataclasses | `PipelineStage` and 7 subclasses; `Row`, `PipelineContext` |
+| Classes, inheritance, dataclasses | `PipelineStage` and 7 subclasses; `Row`, `PipelineContext`; `RoutingService`, `PlaceSearch` |
+| Math module | `geo.py`: haversine distance, compass heading, projecting a GPS point onto a route |
 | Decorators | `@login_required`, `@roles_required` |
 | Modules and packages | `pasada/`, `pasada/pipeline/`, `pasada/services/` |
 | Databases | `sqlite3` with `?` placeholders |
@@ -407,6 +442,43 @@ A test payment on https://pasada-xn51.onrender.com as `driver01`. Test mode: no 
 
    ![API responses](docs/screenshots/payment-5-api.jpg)
 
+## Maps, routing, booking and live tracking
+
+Passengers book a **jeepney special trip, tricycle, motorcycle taxi or car**, see a fare for each, and watch the vehicle come to them. Drivers accept requests and share their phone's location. The office watches every unit on **Live map**.
+
+Every service here is free and needs **no credit card**:
+
+| Job | Service | Key | Limits we follow |
+|---|---|---|---|
+| Map | [MapLibre GL JS](https://maplibre.org) + [OpenFreeMap](https://openfreemap.org) tiles (OpenStreetMap data) | none | no limits; attribution is shown on the map |
+| Road route, distance, time | [OSRM](https://project-osrm.org) on the FOSSGIS server `routing.openstreetmap.de` | none | at most 1 request per second; Pasada waits between calls and caches routes |
+| Road route (optional) | [OpenRouteService](https://openrouteservice.org) at `api.heigit.org` | free key from account.heigit.org | 2,000 routes a day; used first when `ORS_API_KEY` is set |
+| Place search | [Nominatim](https://nominatim.org) (OpenStreetMap) | none | 1 request per second, no search-as-you-type, a User-Agent that names the app, results cached; the built-in landmark list is checked first |
+| Live tracking | none: the driver's browser (Geolocation API) sends `POST /api/vehicles/me/location` every 4 seconds; the passenger's page asks `GET /api/bookings/<id>` every 3 seconds | | works on Render's free plan; no WebSocket service needed |
+
+If no routing service answers, Pasada uses a straight-line estimate (30% longer than the straight line) and says so on the page.
+
+**Animation.** Map libraries only put a marker where you tell them; a vehicle would jump from one GPS point to the next. `pasada/static/js/rides.js` adds the movement:
+
+- each vehicle type has its own top-down icon (jeepney, tricycle, motorcycle taxi, car) that turns to face the way it is driving;
+- between updates the icon glides **along the road**: the server reports how far along the route the vehicle is, and the page moves it smoothly from the last position to the new one;
+- the route line draws itself in when a trip is booked, and the part already driven turns grey;
+- available vehicles pulse softly on the live map;
+- users who turn on "reduce motion" in their device settings get instant moves instead.
+
+**Class demo without driving.** **Demo: let a sample driver accept** gives the ride to the nearest available sample driver and lets the server drive it along the road route `SIMULATION_SPEEDUP` times faster than real time (8× by default). The server works out the position from the time the demo started, so no background job is needed.
+
+**Sample fares** (not official LTFRB, LGU or ride-hailing rates):
+
+| Vehicle | Fare | Longest trip | Seats |
+|---|---|---|---|
+| Jeepney special trip | ₱300 for the first 5 km, then ₱25 per started km | 80 km | 16 |
+| Tricycle | ₱30 for the first km, then ₱10 per started km | 10 km | 3 |
+| Motorcycle taxi | ₱50 for the first 2 km, then ₱10 per started km | 40 km | 1 |
+| Car | ₱45 + ₱15 per started km + ₱2 per minute | 80 km | 4 |
+
+Settings (all optional): `MAP_STYLE_URL`, `OSRM_URL`, `ORS_API_URL`, `ORS_API_KEY`, `NOMINATIM_URL` (blank turns OpenStreetMap search off), `SIMULATION_SPEEDUP`.
+
 ## Security notes
 
 - Passwords hashed with scrypt and a salt per user; never stored or returned in plain text.
@@ -414,6 +486,7 @@ A test payment on https://pasada-xn51.onrender.com as `driver01`. Test mode: no 
 - Roles are checked on the server for every page and endpoint.
 - Session cookie is HTTP-only; `SECRET_KEY` comes from the environment.
 - After login, the `next` redirect only allows paths on this site.
+- A driver's location is shared only while they press **Share my location**, and passengers see it only during their own ride. Location must be inside Pangasinan.
 - Xendit keys live only in the environment. Pasada refuses live keys, sets the amount on the server and marks a boundary paid only after Xendit confirms the invoice.
 - `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` headers on every response.
 

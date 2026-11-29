@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ booking.label }} ride{% endblock %}
+{% block head %}{% include "_map_assets.html" %}{% endblock %}
+{% block content %}
+{% set b = booking %}
+<div class="ride-layout" id="rides-app" data-page="ride" data-role="{{ g.user.role }}"
+     data-booking-url="{{ url_for('api.get_booking', booking_id=b.id) }}"
+     data-action-url="{{ url_for('api.get_booking', booking_id=b.id) }}"
+     data-location-url="{{ url_for('api.post_location') }}"
+     data-user-id="{{ g.user.id }}" data-vehicle-type="{{ vehicle.vehicle_type if vehicle else '' }}">
+  <section class="ride-panel" aria-label="Ride status">
+    <p class="ride-kind"><span class="vehicle-chip" data-type="{{ b.vehicle_type }}"></span>{{ b.label }} · ride #{{ b.id }}</p>
+    <h1 id="ride-headline" aria-live="polite">{{ b.status|replace('_', ' ')|capitalize }}</h1>
+    <p id="ride-subline" class="muted"></p>
+
+    <ol class="steps-line" id="steps" aria-label="Ride progress">
+      <li data-step="requested">Requested</li>
+      <li data-step="accepted">Driver on the way</li>
+      <li data-step="on_trip">On board</li>
+      <li data-step="completed">Arrived</li>
+    </ol>
+
+    <dl class="trip-facts">
+      <div><dt><span class="dot pickup" aria-hidden="true"></span>Pickup</dt><dd>{{ b.pickup.name }}</dd></div>
+      <div><dt><span class="dot dropoff" aria-hidden="true"></span>Drop-off</dt><dd>{{ b.dropoff.name }}</dd></div>
+      <div><dt>Fare</dt><dd>{{ b.fare|peso }} <span class="muted">cash · {{ b.distance_km }} km</span></dd></div>
+      <div><dt>Passenger</dt><dd>{{ b.passenger_name }}{% if b.passengers > 1 %} + {{ b.passengers - 1 }}{% endif %}</dd></div>
+      <div id="driver-fact"><dt>Driver</dt><dd id="driver-text">{{ b.driver_name or 'Not yet' }}{% if b.plate_no %} · <span class="plate">{{ b.plate_no }}</span>{% endif %}</dd></div>
+    </dl>
+
+    <div class="ride-actions" id="actions">
+      {% if g.user.role == 'passenger' or g.user.role == 'admin' %}
+      <button type="button" data-action="simulate" hidden>Demo: let a sample driver accept</button>
+      <button type="button" class="quiet" data-action="cancel" hidden>Cancel ride</button>
+      {% endif %}
+      {% if g.user.role == 'driver' %}
+      <button type="button" data-action="accept" hidden>Accept this ride</button>
+      <button type="button" data-action="start" hidden>Passenger is on board</button>
+      <button type="button" data-action="complete" hidden>Complete ride</button>
+      <button type="button" class="quiet" data-action="share" hidden aria-pressed="false">Share my location</button>
+      <button type="button" class="quiet" data-action="driver-simulate" hidden>Simulate the drive</button>
+      <button type="button" class="quiet" data-action="cancel" hidden>Cancel ride</button>
+      {% endif %}
+    </div>
+    <p class="error-text" id="action-error" role="alert"></p>
+    <p class="fine-print" id="tracking-note"></p>
+  </section>
+  <div class="map-wrap">
+    <div id="map" class="map" role="region" aria-label="Live map of the ride"></div>
+    <p class="map-fallback" hidden>The map could not load. The ride status above still updates.</p>
+  </div>
+</div>
+<script id="booking-data" type="application/json">{{ booking | tojson }}</script>
+{% endblock %}

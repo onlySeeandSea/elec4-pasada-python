@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 
-ROLES = ("admin", "operator", "driver")
+ROLES = ("admin", "operator", "driver", "passenger")
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
 PHONE_RE = re.compile(r"^(09|\+639)\d{9}$")
 PLATE_RE = re.compile(r"^[A-Z]{3} ?\d{3,4}$")

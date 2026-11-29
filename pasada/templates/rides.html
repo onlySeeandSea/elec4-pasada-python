@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Rides{% endblock %}
+{% block head %}{% if vehicle %}{% include "_map_assets.html" %}{% endif %}{% endblock %}
+{% block content %}
+{% if not vehicle %}
+<div class="panel">
+  <h1>Rides</h1>
+  <p>You have no vehicle yet. The cooperative office assigns jeepneys; tricycles, motorcycle taxis and cars are registered by the office too.</p>
+</div>
+{% else %}
+<div class="ride-layout" id="rides-app" data-page="driver" data-open-url="{{ url_for('api.open_rides') }}"
+     data-status-url="{{ url_for('api.set_my_status') }}" data-location-url="{{ url_for('api.post_location') }}"
+     data-vehicle-url="{{ url_for('api.my_vehicle') }}" data-ride-url="{{ url_for('views.ride', booking_id=0) }}"
+     data-accept-url="{{ url_for('api.accept_booking', booking_id=0) }}">
+  <section class="ride-panel" aria-label="Your vehicle and ride requests">
+    <p class="ride-kind"><span class="vehicle-chip" data-type="{{ vehicle.vehicle_type }}"></span>{{ map.types[vehicle.vehicle_type].label }}</p>
+    <h1><span class="plate big">{{ vehicle.plate_no }}</span> {{ vehicle.label or '' }}</h1>
+    {% if jeep %}<p class="muted">Your jeepney takes special-trip bookings when you set it to available.</p>{% endif %}
+
+    <div class="status-switch" role="group" aria-label="Your status">
+      <button type="button" class="{{ '' if vehicle.status == 'available' else 'quiet' }}" data-status="available" aria-pressed="{{ 'true' if vehicle.status == 'available' else 'false' }}">Available</button>
+      <button type="button" class="{{ '' if vehicle.status == 'offline' else 'quiet' }}" data-status="offline" aria-pressed="{{ 'true' if vehicle.status == 'offline' else 'false' }}">Offline</button>
+      <span class="tag {{ vehicle.status }}" id="vehicle-status">{{ vehicle.status }}</span>
+    </div>
+    <button type="button" class="quiet" data-action="share" aria-pressed="false">Share my location</button>
+    <p class="fine-print" id="share-note">Your phone sends its position every few seconds while this is on. Passengers only see it during their ride.</p>
+    <p class="error-text" id="action-error" role="alert"></p>
+
+    {% if current %}
+    <div class="panel current-ride">
+      <h2>Current ride</h2>
+      <p><span class="tag {{ current.status }}">{{ current.status|replace('_', ' ') }}</span> {{ current.pickup_name }} → {{ current.dropoff_name }} · {{ current.fare|peso }}</p>
+      <a class="button" href="{{ url_for('views.ride', booking_id=current.id) }}">Open ride</a>
+    </div>
+    {% endif %}
+
+    <h2>Ride requests near you</h2>
+    <ul class="request-list" id="requests" aria-live="polite"><li class="muted">Looking for requests…</li></ul>
+
+    {% if history %}
+    <h2>Past rides</h2>
+    <ul class="history-list">
+      {% for r in history %}
+      <li><a href="{{ url_for('views.ride', booking_id=r.id) }}">{{ r.requested_at|nice_date }}</a> · {{ r.pickup_name }} → {{ r.dropoff_name }} · {{ r.fare|peso }} <span class="tag {{ r.status }}">{{ r.status }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  <div class="map-wrap">
+    <div id="map" class="map" role="region" aria-label="Map of your vehicle and ride requests"></div>
+    <p class="map-fallback" hidden>The map could not load. Requests still appear in the list.</p>
+  </div>
+</div>
+<script id="vehicle-data" type="application/json">{{ vehicle | tojson }}</script>
+{% endif %}
+{% endblock %}

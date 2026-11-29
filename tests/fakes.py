@@ -85,3 +85,42 @@ class FakeXendit:
 
     def expire(self, invoice_id):
         self.invoices[invoice_id]["status"] = "EXPIRED"
+
+
+class FakeHttp:
+    """Stands in for requests in routing tests: queues of responses for .get and .post, and a call log."""
+
+    def __init__(self, get=None, post=None, error=None):
+        self.get_responses = list(get or [])
+        self.post_responses = list(post or [])
+        self.error = error
+        self.calls = []
+
+    def _next(self, queue, method, url, kwargs):
+        self.calls.append({"method": method, "url": url, **kwargs})
+        if self.error:
+            raise self.error
+        item = queue.pop(0) if len(queue) > 1 else queue[0]
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    def get(self, url, **kwargs):
+        return self._next(self.get_responses, "GET", url, kwargs)
+
+    def post(self, url, **kwargs):
+        return self._next(self.post_responses, "POST", url, kwargs)
+
+
+class FakeRouting:
+    """Routing for app tests: a straight line, no network. Records every route asked for."""
+
+    providers = ["fake"]
+
+    def __init__(self):
+        self.calls = []
+
+    def route(self, start, end):
+        from pasada.services.routing import RoutingService
+        self.calls.append((tuple(start), tuple(end)))
+        return {**RoutingService.estimate(start, end), "source": "osrm", "cached": False}
